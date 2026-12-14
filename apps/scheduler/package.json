@@ -1,0 +1,14 @@
+{
+  "name": "@dentcore/scheduler",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "devDependencies": {
+    "@dentcore/config": "workspace:*"
+  }
+}

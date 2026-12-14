@@ -1,6 +1,6 @@
 # DentCore — Progress
 
-**Next:** 1.1 — Initialize the pnpm workspace and project tooling.
+**Next:** 1.2 — Configure the local MongoDB replica set, Mailpit, and an isolated test database.
 
 Check off each task when its [roadmap](development-roadmap.md) acceptance
 criteria pass. Update the next task in the same change.
@@ -16,7 +16,7 @@ criteria pass. Update the next task in the same change.
 
 ## 1. Project setup, sign-in, and catalogue
 
-- [ ] 1.1 Initialize the workspace, applications, shared packages, and CI.
+- [x] 1.1 Initialize the workspace, applications, shared packages, and CI.
 - [ ] 1.2 Configure MongoDB, Mailpit, and the test database.
 - [ ] 1.3 Implement registration, verification, authentication, and roles.
 - [ ] 1.4 Add fictional clinic data and the bilingual catalogue.

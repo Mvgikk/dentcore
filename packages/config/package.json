@@ -1,0 +1,5 @@
+{
+  "name": "@dentcore/config",
+  "private": true,
+  "description": "Configuration shared by the DentCore API and scheduler."
+}

@@ -1,0 +1,38 @@
+:root {
+  --surface: #f8fafc;
+  --text: #0f172a;
+  --accent: #0d9488;
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.page {
+  min-height: 100svh;
+  display: grid;
+  place-content: center;
+  padding-inline: 1.5rem;
+  text-align: center;
+  line-height: 1.6;
+  text-wrap: balance;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  margin: 0;
+  font-size: clamp(2.5rem, 8vw, 4rem);
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+
+  svg {
+    width: 1em;
+    color: var(--accent);
+  }
+}

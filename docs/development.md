@@ -1,6 +1,7 @@
 # DentCore — Development and testing
 
-These decisions describe the planned development workflow.
+See the [setup instructions](../README.md#run-locally) for the runnable
+workspace and [progress tracker](progress.md) for the current implementation.
 
 | ID | Decision | Status |
 | --- | --- | --- |

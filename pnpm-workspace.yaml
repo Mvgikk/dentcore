@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Sass uses the prebuilt watcher binary, not a local node-gyp build.
+allowBuilds:
+  '@parcel/watcher': false
