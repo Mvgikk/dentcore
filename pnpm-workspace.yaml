@@ -5,3 +5,7 @@ packages:
 # Sass uses the prebuilt watcher binary, not a local node-gyp build.
 allowBuilds:
   '@parcel/watcher': false
+  # Testcontainers uses the local Docker engine without native SSH bindings.
+  cpu-features: false
+  ssh2: false
+  protobufjs: false

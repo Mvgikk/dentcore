@@ -1,6 +1,6 @@
 # DentCore — Progress
 
-**Next:** 1.2 — Configure the local MongoDB replica set, Mailpit, and an isolated test database.
+**Next:** 1.3 — Implement registration, verification, authentication, and roles.
 
 Check off each task when its [roadmap](development-roadmap.md) acceptance
 criteria pass. Update the next task in the same change.
@@ -17,7 +17,9 @@ criteria pass. Update the next task in the same change.
 ## 1. Project setup, sign-in, and catalogue
 
 - [x] 1.1 Initialize the workspace, applications, shared packages, and CI.
-- [ ] 1.2 Configure MongoDB, Mailpit, and the test database.
+- [x] 1.2 Configure MongoDB, Mailpit, and the test database.
+  Verified Compose startup, SMTP delivery to Mailpit, and transaction rollback
+  on a disposable MongoDB replica set with Testcontainers.
 - [ ] 1.3 Implement registration, verification, authentication, and roles.
 - [ ] 1.4 Add fictional clinic data and the bilingual catalogue.
 

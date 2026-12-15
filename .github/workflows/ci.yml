@@ -17,3 +17,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
+      - run: pnpm run test:integration
+      - run: cp .env.example .env
+      - run: pnpm run infra:up
+      - run: pnpm run infra:check
+      - if: always()
+        run: pnpm run infra:down

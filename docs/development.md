@@ -19,12 +19,23 @@ developer's machine. This keeps hot reload and debugger access straightforward.
 Docker Compose runs the [single-node MongoDB replica set](database-design.md#db-06--transactions-and-time-off)
 used for development. Integration tests use a separate, disposable database.
 
+`pnpm run infra:up` starts both services with ports bound to `127.0.0.1`.
+On first startup, the MongoDB health check initializes `rs0`. The replica
+set advertises `mongodb:27017` inside Compose. The API and scheduler run on
+the host, so the example `MONGODB_URI` uses `directConnection=true` to keep
+the driver on the published port instead of following that internal hostname.
+Each process checks for a writable primary before starting.
+
 ### Local email with Mailpit
 
 Run [Mailpit](https://mailpit.axllent.org/) alongside MongoDB in Docker
 Compose. The local API sends email to Mailpit's SMTP listener. Use its web
 inbox to open verification, password reset, and account reactivation links
 and to inspect booking confirmations in Polish and English.
+
+`pnpm run infra:check` sends a message to `patient@example.test` and looks
+for its unique subject through the Mailpit API. The root `.env` sets the
+published SMTP and inbox ports via `SMTP_PORT` and `MAILPIT_WEB_PORT`.
 
 For the [booking milestone](development-roadmap.md#2-appointment-booking),
 check that the confirmation matches the saved visit and that a rejected
@@ -52,6 +63,11 @@ CI reports failures on GitHub. Blocking merges on a failed check requires a
 separate repository rule that makes that check mandatory.
 
 ## Testing strategy
+
+`pnpm run test` excludes `*.integration.test.ts`. Run those files with
+`pnpm run test:integration`. Testcontainers starts MongoDB on a dynamically
+assigned port, and the test uses the container's URI independently of
+`MONGODB_URI`. The container is removed even if a test assertion fails.
 
 | Tool | Example in DentCore |
 | --- | --- |

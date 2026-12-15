@@ -7,15 +7,25 @@ acceptance criteria.
 
 ## Run locally
 
-Use Node.js 24 and pnpm 12.11.2. Run these commands from the repository root:
+Use Node.js 24, pnpm 12.11.2, and a running Docker engine with Docker Compose
+(Linux containers). The email check also needs `curl` with SMTP support.
+From the repository root, copy `.env.example` to `.env` on first setup, then run:
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm run infra:up
+pnpm run infra:check
 pnpm run dev
 ```
 
-The initial workspace runs without a database or mail server. Use `Ctrl+C`
-to stop the development processes. To run just one application:
+Compose waits for MongoDB to elect a primary and for Mailpit to be ready.
+`infra:check` checks the database connection and sends a sample message to
+the [Mailpit inbox](http://127.0.0.1:8025) over SMTP on port 1025.
+The API and scheduler each connect to MongoDB on port 27017.
+
+Use `Ctrl+C` to stop the apps, then `pnpm run infra:down` to remove the
+containers. MongoDB data persists in a named volume. The Mailpit inbox is
+temporary. To run just one application:
 
 | Command | What to expect |
 | --- | --- |
@@ -25,25 +35,28 @@ to stop the development processes. To run just one application:
 
 ## Verify changes
 
-`pnpm run check` runs the same checks as GitHub Actions. Run the individual
-steps during development for faster feedback.
+`pnpm run check` runs formatting, linting, type checks, fast tests, and builds
+without Docker. GitHub Actions also runs the integration tests and checks
+the Compose services. Run individual steps for faster feedback:
 
 | Command | Purpose |
 | --- | --- |
 | `pnpm run format:check` | Check formatting. Use `pnpm run format` to apply fixes. |
 | `pnpm run lint` | Run ESLint. |
 | `pnpm run typecheck` | Check TypeScript without emitting files. |
-| `pnpm run test` | Run Vitest, including the Express API smoke tests. |
-| `pnpm run build` | Build each application into its own `dist/` directory. |
+| `pnpm run test` | Run tests that need no infrastructure, including the Express API smoke tests. |
+| `pnpm run test:integration` | Verify transaction rollback on a disposable MongoDB replica set. Requires Docker; Compose can be stopped. |
+| `pnpm run infra:check` | Verify the running development replica set and delivery to Mailpit. |
+| `pnpm run build` | Build applications and shared packages into their own `dist/` directories. |
 
 ## Workspace
 
 - `apps/frontend` — [React and Vite frontend](docs/frontend-architecture.md).
 - `apps/backend` — [Express API](docs/backend-architecture.md).
 - `apps/scheduler` — [independent background application](docs/decisions/001-automatic-completion.md).
-- `packages/config` — shared Node.js TypeScript settings.
-- `packages/domain` and `packages/database` — reserved workspaces for business
-  rules and MongoDB operations as features are introduced.
+- `packages/config` — shared environment validation and Node.js TypeScript settings.
+- `packages/database` — Mongoose connections and shared MongoDB operations.
+- `packages/domain` — reserved for shared business rules.
 
 The Node.js applications run TypeScript directly in development. Their builds
 rewrite relative `.ts` imports to `.js` so Node can run the compiled output.
