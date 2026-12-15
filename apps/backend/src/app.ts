@@ -1,6 +1,9 @@
 import express from 'express';
+import { ApiError, errorHandler } from './errors.ts';
+import { authRouter } from './modules/auth/routes.ts';
+import type { AuthOptions } from './modules/auth/service.ts';
 
-export function createApp() {
+export function createApp(auth?: AuthOptions) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -8,15 +11,12 @@ export function createApp() {
     response.json({ data: { status: 'ok' } });
   });
 
-  app.use((_request, response) => {
-    response.status(404).type('application/problem+json').json({
-      type: '/problems/route-not-found',
-      title: 'Route not found',
-      status: 404,
-      detail: 'No route matches this request.',
-      code: 'ROUTE_NOT_FOUND',
-    });
+  if (auth) app.use('/api/v1', express.json({ limit: '16kb' }), authRouter(auth));
+
+  app.use(() => {
+    throw new ApiError(404, 'ROUTE_NOT_FOUND', 'No route matches this request.');
   });
+  app.use(errorHandler);
 
   return app;
 }

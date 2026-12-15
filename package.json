@@ -10,6 +10,7 @@
     "infra:up": "docker compose up -d --wait --wait-timeout 120",
     "infra:down": "docker compose down",
     "infra:check": "pnpm --filter @dentcore/backend run infra:check",
+    "admin:init": "pnpm --filter @dentcore/backend run admin:init",
     "dev": "pnpm --parallel --filter \"./apps/*\" run dev",
     "dev:frontend": "pnpm --filter @dentcore/frontend run dev",
     "dev:backend": "pnpm --filter @dentcore/backend run dev",
@@ -18,7 +19,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r run typecheck",
-    "test": "vitest run --exclude \"**/*.integration.test.ts\"",
+    "test": "vitest run --exclude \"**/*.integration.test.ts\" --exclude \"**/e2e/**\"",
+    "test:browser": "pnpm --filter @dentcore/frontend run test:browser",
     "test:integration": "vitest run .integration.test.ts",
     "build": "pnpm -r run build",
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build"

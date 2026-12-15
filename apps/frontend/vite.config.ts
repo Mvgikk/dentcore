@@ -4,8 +4,9 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   plugins: [react()],
   server: {
+    strictPort: true,
     proxy: {
-      '/api': 'http://localhost:3000',
+      '/api': `http://localhost:${process.env.API_PROXY_PORT ?? 3000}`,
     },
   },
 });

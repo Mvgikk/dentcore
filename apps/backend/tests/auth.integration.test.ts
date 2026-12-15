@@ -1,0 +1,182 @@
+import { randomBytes } from 'node:crypto';
+import { connectDatabase, initAuthModels, type AuthModels } from '@dentcore/database';
+import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
+import request from 'supertest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+import { initializeAdmin } from '../src/modules/auth/service.ts';
+import { digest } from '../src/modules/auth/tokens.ts';
+
+const origin = 'http://localhost:5173';
+const messages = new Map<string, string>();
+let container: StartedMongoDBContainer;
+let db: Awaited<ReturnType<typeof connectDatabase>>;
+let models: AuthModels;
+let app: ReturnType<typeof createApp>;
+
+beforeAll(async () => {
+  container = await new MongoDBContainer('mongo:8.0.40').start();
+  db = await connectDatabase(
+    `${container.getConnectionString()}/auth_test?replicaSet=rs0&directConnection=true`,
+  );
+  models = await initAuthModels(db);
+  app = createApp({
+    models,
+    origin,
+    key: randomBytes(32),
+    async sendVerification({ email }, token) {
+      messages.set(email, token);
+    },
+  });
+}, 180_000);
+
+afterAll(async () => {
+  await db?.destroy();
+  await container?.stop();
+}, 30_000);
+
+function patient(name: string) {
+  return {
+    firstName: 'Ada',
+    lastName: 'Nowak',
+    email: `${name}@example.test`,
+    password: randomBytes(18).toString('hex'),
+    language: 'pl' as const,
+  };
+}
+
+function post(path: string) {
+  return request(app).post(`/api/v1/auth/${path}`).set('Origin', origin);
+}
+
+async function login({ email, password }: ReturnType<typeof patient>, rememberMe = false) {
+  const result = await post('login').send({ email, password, rememberMe }).expect(200);
+  const cookie = result.get('Set-Cookie')![0]!;
+  expect(cookie).toMatch(/; HttpOnly; Secure; SameSite=Strict/);
+  expect(Object.keys(result.body.data)).toEqual(['accessToken']);
+  return { cookie: cookie.split(';')[0]!, bearer: `Bearer ${result.body.data.accessToken}` };
+}
+
+it('rejects malformed, cross-origin and role-bearing submissions before registration', async () => {
+  const input = patient('invalid');
+  await post('register')
+    .type('json')
+    .send('{')
+    .expect(400)
+    .expect('Content-Type', /problem\+json/);
+  await post('register')
+    .send({ ...input, role: 'administrator' })
+    .expect(422);
+  await post('register')
+    .send({ ...input, password: 'short' })
+    .expect(422);
+  await request(app).post('/api/v1/auth/refresh').expect(403);
+  await post('login').set('Origin', 'https://other.example.test').send(input).expect(403);
+  expect(await models.User.countDocuments({ email: input.email })).toBe(0);
+});
+
+it('allows unverified login and consumes exactly one verification, even concurrently', async () => {
+  const input = patient('verification');
+  await post('register').send(input).expect(201);
+  await post('register')
+    .send({ ...input, email: input.email.toUpperCase() })
+    .expect(409);
+  const token = messages.get(input.email)!;
+  const stored = await models.User.findOne({ email: input.email }).select(
+    '+verificationHash +passwordHash',
+  );
+  expect(stored?.verificationHash).toBe(digest(token));
+  expect(stored?.passwordHash).not.toContain(input.password);
+  await post('login').send({ email: input.email, password: 'incorrect' }).expect(401);
+  const { bearer } = await login(input);
+  const profile = () =>
+    request(app).get('/api/v1/auth/me').set('Authorization', bearer).expect(200);
+  expect((await profile()).body.data).toEqual({
+    firstName: input.firstName,
+    lastName: input.lastName,
+    email: input.email,
+    emailVerified: false,
+    language: 'pl',
+    role: 'patient',
+  });
+  const results = await Promise.all([
+    post('verify-email').send({ token }),
+    post('verify-email').send({ token }),
+  ]);
+  expect(results.map((result) => result.status).sort()).toEqual([204, 422]);
+  expect((await profile()).body.data.emailVerified).toBe(true);
+});
+
+it('replaces expired links, and rejects inactive users on login and refresh', async () => {
+  const input = patient('expired');
+  await post('register').send(input).expect(201);
+  const token = messages.get(input.email);
+  const { cookie, bearer } = await login(input);
+  await models.User.updateOne({ email: input.email }, { verificationExpiresAt: new Date(0) });
+  await post('verify-email').send({ token }).expect(422);
+  await post('resend-verification').set('Authorization', bearer).expect(204);
+  expect(messages.get(input.email)).not.toBe(token);
+  await post('verify-email')
+    .send({ token: messages.get(input.email) })
+    .expect(204);
+  await models.User.updateOne({ email: input.email }, { status: 'inactive' });
+  await post('refresh').set('Cookie', cookie).expect(401);
+  await post('login').send({ email: input.email, password: input.password }).expect(401);
+});
+
+it('rotates once, preserves expiry, and immediately blocks refresh and sensitive writes after logout', async () => {
+  const input = patient('rotate');
+  await post('register').send(input).expect(201);
+  const { cookie, bearer } = await login(input, true);
+  const original = await models.Session.findOne({
+    refreshHash: digest(cookie.split('=')[1]!),
+  }).orFail();
+  expect(original.expiresAt.getTime() - original.createdAt.getTime()).toBe(30 * 86_400_000);
+  await post('logout')
+    .set('Cookie', cookie)
+    .set('Origin', 'https://other.example.test')
+    .expect(403);
+  const refresh = () => post('refresh').set('Cookie', cookie);
+  const results = await Promise.all([refresh(), refresh()]);
+  expect(results.map((result) => result.status).sort()).toEqual([200, 401]);
+  const rotated = results
+    .find((result) => result.status === 200)!
+    .get('Set-Cookie')![0]!
+    .split(';')[0]!;
+  expect(rotated).not.toBe(cookie);
+  await refresh().expect(401);
+  expect((await models.Session.findById(original._id).orFail()).expiresAt).toEqual(
+    original.expiresAt,
+  );
+  await post('logout').set('Cookie', rotated).expect(204);
+  await post('refresh').set('Cookie', rotated).expect(401);
+  await request(app)
+    .patch('/api/v1/auth/me')
+    .set('Origin', origin)
+    .set('Authorization', bearer)
+    .send({ language: 'en' })
+    .expect(401);
+  // Ordinary reads remain stateless until this access token expires.
+  await request(app).get('/api/v1/auth/me').set('Authorization', bearer).expect(200);
+});
+
+it('gates administrator access by role and live session and never promotes existing patients', async () => {
+  const access = (token: string) =>
+    request(app).get('/api/v1/admin/access').set('Authorization', token);
+  const input = patient('ordinary');
+  await post('register').send(input).expect(201);
+  await expect(initializeAdmin(models, input)).rejects.toMatchObject({ code: 'EMAIL_IN_USE' });
+  await access('Bearer invalid').expect(401);
+  await access((await login(input)).bearer).expect(403);
+  const admin = patient('administrator');
+  await initializeAdmin(models, admin);
+  const { bearer, cookie } = await login(admin);
+  await access(bearer).expect(204);
+  const session = await models.Session.findOne({
+    refreshHash: digest(cookie.split('=')[1]!),
+  }).orFail();
+  expect(session.expiresAt.getTime() - session.createdAt.getTime()).toBe(86_400_000);
+  await models.Session.updateOne({ _id: session._id }, { expiresAt: new Date(0) });
+  await access(bearer).expect(401);
+  await post('refresh').set('Cookie', cookie).expect(401);
+});

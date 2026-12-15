@@ -69,6 +69,13 @@ separate repository rule that makes that check mandatory.
 assigned port, and the test uses the container's URI independently of
 `MONGODB_URI`. The container is removed even if a test assertion fails.
 
+`pnpm run test:browser` uses Playwright against the latest frontend build.
+Playwright launches a preview server and the real Express API with a
+disposable Testcontainers database. The test receives a verification email
+at a unique fictional address in the running Mailpit inbox. It uses the
+Mailpit API to follow the same link as a patient. See the [browser test
+setup](../README.md#verify-changes).
+
 | Tool | Example in DentCore |
 | --- | --- |
 | Vitest | Check the 24-hour cancellation boundary with a controlled clock. |

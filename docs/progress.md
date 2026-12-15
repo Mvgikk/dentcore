@@ -1,6 +1,6 @@
 # DentCore — Progress
 
-**Next:** 1.3 — Implement registration, verification, authentication, and roles.
+**Next:** 1.4 — Add fictional clinic data and the bilingual catalogue.
 
 Check off each task when its [roadmap](development-roadmap.md) acceptance
 criteria pass. Update the next task in the same change.
@@ -20,7 +20,9 @@ criteria pass. Update the next task in the same change.
 - [x] 1.2 Configure MongoDB, Mailpit, and the test database.
   Verified Compose startup, SMTP delivery to Mailpit, and transaction rollback
   on a disposable MongoDB replica set with Testcontainers.
-- [ ] 1.3 Implement registration, verification, authentication, and roles.
+- [x] 1.3 Implement registration, verification, authentication, and roles.
+  Verified the bilingual browser flow through Mailpit, concurrent refresh
+  rotation, logout, and administrator access checks.
 - [ ] 1.4 Add fictional clinic data and the bilingual catalogue.
 
 ## 2. Appointment booking

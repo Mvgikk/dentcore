@@ -1,11 +1,31 @@
+import { randomBytes } from 'node:crypto';
 import { databaseEnv, port } from '@dentcore/config';
-import { connectDatabase } from '@dentcore/database';
+import { connectDatabase, initAuthModels } from '@dentcore/database';
+import { z } from 'zod';
 import { createApp } from './app.ts';
+import { verificationMailer } from './modules/notifications/verification.ts';
 
-const env = databaseEnv.extend({ PORT: port.default(3000) }).parse(process.env);
+const env = databaseEnv
+  .extend({
+    PORT: port.default(3000),
+    SMTP_PORT: port.default(1025),
+    FRONTEND_ORIGIN: z.url({ protocol: /^https?$/ }).default('http://localhost:5173'),
+    JWT_SECRET: z.string().min(32).optional(),
+  })
+  .parse(process.env);
+if (process.env.NODE_ENV === 'production' && !env.JWT_SECRET) {
+  throw new Error('JWT_SECRET is required in production.');
+}
+const origin = new URL(env.FRONTEND_ORIGIN).origin;
 const database = await connectDatabase(env.MONGODB_URI);
+const app = createApp({
+  models: await initAuthModels(database),
+  origin,
+  key: env.JWT_SECRET ? Buffer.from(env.JWT_SECRET) : randomBytes(32),
+  sendVerification: verificationMailer(origin, env.SMTP_PORT),
+});
 
-const server = createApp().listen(env.PORT, (error) => {
+const server = app.listen(env.PORT, (error) => {
   if (error) {
     console.error('Cannot start the DentCore API:', error.message);
     process.exitCode = 1;

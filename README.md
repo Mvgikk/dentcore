@@ -29,9 +29,46 @@ temporary. To run just one application:
 
 | Command | What to expect |
 | --- | --- |
-| `pnpm run dev:frontend` | React start page at [localhost:5173](http://localhost:5173). Vite proxies `/api` to the local backend on port 3000. |
+| `pnpm run dev:frontend` | Patient and administrator sign-in at [localhost:5173](http://localhost:5173). Vite proxies `/api` to the local backend on port 3000. |
 | `pnpm run dev:backend` | Express API with a [health endpoint](http://localhost:3000/api/v1/health). |
 | `pnpm run dev:scheduler` | Starts independently and waits for source changes in watch mode. No recurring jobs are registered yet. |
+
+## Try the sign-in flow
+
+1. Open [localhost:5173](http://localhost:5173). Use **EN** to switch from
+   Polish to English. Use `localhost` consistently: the API checks the exact
+   browser origin against `FRONTEND_ORIGIN`.
+2. Choose **Załóż konto** / **Create account**. Use fictional details, an
+   address such as `anna@example.test`, and a password of 12–128 characters.
+3. Open the message in [Mailpit](http://127.0.0.1:8025), follow the link,
+   and confirm the email address. You can also sign in first and request a
+   replacement link. Each link works once and expires after 24 hours.
+4. Sign in, reload the page to restore the session, then sign out. A standard
+   session lasts 24 hours. **Remember me** extends it to 30 days.
+
+The API generates a random JWT signing key on local startup. After a restart,
+the browser can use its refresh cookie to obtain a new access token.
+For a persistent key, set `JWT_SECRET` to a randomly generated secret of
+at least 32 characters in the ignored `.env`. It is required in production.
+See the [authentication API](docs/api.md#authentication-endpoints) for details.
+
+### Create an administrator
+
+With MongoDB running, supply `ADMIN_FIRST_NAME`, `ADMIN_LAST_NAME`,
+`ADMIN_EMAIL`, and `ADMIN_PASSWORD` to `pnpm run admin:init`. Optionally set
+`ADMIN_LANGUAGE` to `pl` (default) or `en`. For example, in PowerShell:
+
+```powershell
+$env:ADMIN_FIRST_NAME = 'Jan'
+$env:ADMIN_LAST_NAME = 'Nowak'
+$env:ADMIN_EMAIL = 'admin@example.test'
+$env:ADMIN_PASSWORD = (Get-Credential -UserName $env:ADMIN_EMAIL -Message 'New DentCore administrator').GetNetworkCredential().Password
+try { pnpm run admin:init } finally { Remove-Item Env:ADMIN_PASSWORD }
+```
+
+Use the same password rules as registration. The script creates a verified
+administrator and rejects an existing email address. Sign in through the same
+form as a patient to see the administrator panel.
 
 ## Verify changes
 
@@ -45,9 +82,16 @@ the Compose services. Run individual steps for faster feedback:
 | `pnpm run lint` | Run ESLint. |
 | `pnpm run typecheck` | Check TypeScript without emitting files. |
 | `pnpm run test` | Run tests that need no infrastructure, including the Express API smoke tests. |
-| `pnpm run test:integration` | Verify transaction rollback on a disposable MongoDB replica set. Requires Docker; Compose can be stopped. |
+| `pnpm run test:integration` | Verify authentication, session rotation, permissions, and rollback on disposable MongoDB replica sets. Requires Docker; Compose can be stopped. |
+| `pnpm run test:browser` | Exercise registration, Mailpit verification, sign-in, session restoration, and logout with Playwright. Requires a frontend build, Docker, and Mailpit. |
 | `pnpm run infra:check` | Verify the running development replica set and delivery to Mailpit. |
 | `pnpm run build` | Build applications and shared packages into their own `dist/` directories. |
+
+For browser tests, install Chromium once with
+`pnpm --filter @dentcore/frontend exec playwright install chromium`.
+Run `pnpm run infra:up`, `pnpm run build`, then `pnpm run test:browser`.
+Playwright starts its own frontend preview on port 5174 and API on port 3001.
+The [development workflow](docs/development.md#testing-strategy) describes test isolation.
 
 ## Workspace
 
