@@ -40,6 +40,14 @@ dentist's shifts, subtract overlapping absences and confirmed visits, then
 keep quarter-hour starts with 45 uninterrupted minutes available. For a
 signed-in patient, also exclude times that overlap their own confirmed visits.
 
+## Account credentials
+
+`users.email` is unique after trimming and lowercasing. Store the salted
+scrypt hash in `passwordHash`. An unverified patient has a `verificationHash`
+and `verificationExpiresAt` on the same document. Verification conditionally
+updates the active account and removes both fields in a single write. A
+sparse unique index allows verified users to omit the hash.
+
 ## Refresh sessions
 
 Each login has a separate session so users can revoke one without affecting
@@ -53,7 +61,11 @@ API requests do not update the session. Never expose the refresh token hash.
 
 Use the [session lifetimes in ADR 002](decisions/002-authentication-and-session-management.md#lifetimes)
 to set expiry. Each successful refresh replaces the current refresh token
-hash in the same session.
+hash in the same session. The conditional update matches the current hash
+and checks expiry and revocation, so only one concurrent rotation succeeds.
+Both opaque token types use 32 random bytes and SHA-256 digests. A TTL
+index eventually removes expired sessions; authorization checks the expiry
+itself because TTL cleanup is asynchronous.
 
 Check session ownership, expiry, and revocation on refresh and before
 [sensitive actions](decisions/002-authentication-and-session-management.md#sensitive-actions).

@@ -16,6 +16,54 @@ paths. Use `treatments` for the clinic catalogue. Examples:
 | `GET /api/v1/time-off` | List absences for administrative use |
 | `GET /api/v1/auth/sessions` | List the signed-in user's active sessions |
 
+### Authentication endpoints
+
+All paths below start with `/api/v1`. Send JSON for requests with bodies.
+Every `POST` and `PATCH` below requires the exact frontend `Origin` header
+(`http://localhost:5173` by default), including cookie-based requests.
+For **bearer** access, send `Authorization: Bearer <accessToken>`. **Live**
+also checks session ownership, revocation, and expiry in MongoDB.
+
+| Request | Access and input | Success |
+| --- | --- | --- |
+| `POST /auth/register` | Public. `firstName`, `lastName`, `email`, `password`, optional `language` (`pl` or `en`). | `201` with `data.emailVerified: false`. Sends a verification email. |
+| `POST /auth/verify-email` | Public. `token` from the fragment of the email link. | `204`. Consumes the single-use token. |
+| `POST /auth/resend-verification` | Live bearer. No body. | `204`. Replaces the link for an unverified account. |
+| `POST /auth/login` | Public. `email`, `password`, optional boolean `rememberMe` (default `false`). | `200` with `data.accessToken` and a refresh cookie. |
+| `POST /auth/refresh` | Refresh cookie. No body. | `200` with `data.accessToken` and a replacement cookie. |
+| `POST /auth/logout` | Refresh cookie. No body. | `204`. Revokes the matching session and clears the cookie. |
+| `GET /admin/access` | Live administrator bearer. | `204`. Authorizes the administrator panel. |
+
+Public registration always creates a `patient`. Names must be 1–80 characters
+after trimming. The API trims and lowercases email addresses and accepts
+passwords of 12–128 characters without trimming. Unknown fields, including
+`role`, fail validation. Only the [initialization script](../README.md#create-an-administrator)
+can create an `administrator`.
+
+Access tokens last 15 minutes. The `__Host-dentcore` cookie is `Secure`,
+`HttpOnly`, and `SameSite=Strict`, with path `/` and no `Domain`. Each
+successful refresh replaces the token without extending the session's expiry.
+See [ADR 002](decisions/002-authentication-and-session-management.md) for lifetimes.
+
+Common [Problem Details](#api-03--errors) codes include `INVALID_INPUT` (422),
+`EMAIL_IN_USE` (409), `INVALID_LINK` (422), `INVALID_CREDENTIALS` (401),
+`UNAUTHORIZED` (401), `FORBIDDEN` (403), and `INVALID_ORIGIN` (403).
+If SMTP delivery fails after registration, `MAIL_UNAVAILABLE` (503) means
+the account exists; sign in and request a replacement link. Per-IP limits
+over 15 minutes are 10 combined registrations/resends, 20 logins, 30 link
+confirmations, and 120 refreshes. Excess requests return `RATE_LIMITED` (429).
+
+### Current user endpoints
+
+Both endpoints use the `/api/v1` prefix and require an active account.
+The bearer token identifies the user. Updates also require the configured
+frontend `Origin` and a live session.
+
+| Request | Access and input | Success |
+| --- | --- | --- |
+| `GET /users/me` | Bearer. | `200` with `firstName`, `lastName`, `email`, `language`, `emailVerified`, and `role` in `data`. |
+| `PATCH /users/me` | Live bearer. `language` (`pl` or `en`). | `204`. Saves the account language. |
+
 ## API-02 — Successful responses
 
 Return JSON with a top-level `data` field containing the resource or list.

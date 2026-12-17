@@ -1,0 +1,6 @@
+{
+  "name": "@dentcore/domain",
+  "private": true,
+  "type": "module",
+  "description": "DentCore business rules independent of HTTP and database libraries."
+}

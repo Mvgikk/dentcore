@@ -41,9 +41,13 @@ displays time slots in both patient and administrator views.
 - TanStack Query owns data returned by the API. Keep public, patient, and
   administrator results separate. Clear private cached data on logout or
   account change.
-- React Hook Form manages edits until submission. Zod provides immediate
-  feedback; the [backend](backend-architecture.md) validates each request
-  and makes the final booking decision.
+- React Hook Form uses Zod schemas from the [shared HTTP contracts](backend-architecture.md#shared-http-contracts).
+  Derive form fields from a request schema when a value comes from elsewhere
+  in the UI. For example, registration adds the language selected in the header.
+  Keep translated feedback in React. The API validates the complete request.
+- Use `ApiResponse<T>` with the shared response DTO for Axios JSON results.
+  The type describes the expected payload at compile time. The server maps
+  the public fields explicitly.
 - Translate interface labels and [API error codes](api.md#api-03--errors)
   with react-i18next. For clinic content, follow the
   [Polish fallback rules](business-rules.md#br-11--language-and-regional-settings).

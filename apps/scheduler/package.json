@@ -1,0 +1,15 @@
+{
+  "name": "@dentcore/scheduler",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --conditions=development --watch src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "start": "node --env-file-if-exists=../../.env dist/index.js"
+  },
+  "dependencies": {
+    "@dentcore/config": "workspace:*",
+    "@dentcore/database": "workspace:*"
+  }
+}

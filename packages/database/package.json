@@ -1,0 +1,24 @@
+{
+  "name": "@dentcore/database",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "description": "MongoDB connections, models, indexes, and shared persistence operations.",
+  "dependencies": {
+    "mongoose": "^9.13.4"
+  },
+  "devDependencies": {
+    "@dentcore/config": "workspace:*",
+    "@testcontainers/mongodb": "^12.2.2"
+  }
+}

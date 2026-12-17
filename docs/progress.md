@@ -1,6 +1,6 @@
 # DentCore — Progress
 
-**Next:** 1.1 — Initialize the pnpm workspace and project tooling.
+**Next:** 1.4 — Add fictional clinic data and the bilingual catalogue.
 
 Check off each task when its [roadmap](development-roadmap.md) acceptance
 criteria pass. Update the next task in the same change.
@@ -16,9 +16,18 @@ criteria pass. Update the next task in the same change.
 
 ## 1. Project setup, sign-in, and catalogue
 
-- [ ] 1.1 Initialize the workspace, applications, shared packages, and CI.
-- [ ] 1.2 Configure MongoDB, Mailpit, and the test database.
-- [ ] 1.3 Implement registration, verification, authentication, and roles.
+- [x] 1.1 Initialize the workspace, applications, shared packages, and CI.
+- [x] 1.2 Configure MongoDB, Mailpit, and the test database.
+  Verified Compose startup, SMTP delivery to Mailpit, and transaction rollback
+  on a disposable MongoDB replica set with Testcontainers.
+- [x] 1.3 Implement registration, verification, authentication, and roles.
+  Verified the bilingual browser flow through Mailpit, concurrent refresh
+  rotation, logout, and administrator access checks.
+  Uses [shared DTOs](walkthroughs/003-authentication-and-roles.md#shared-dto-follow-up)
+  and a [users module](walkthroughs/003-authentication-and-roles.md#users-module-follow-up)
+  for account persistence, profiles and preferences.
+  [Awaited verification events](walkthroughs/003-authentication-and-roles.md#email-notifications-follow-up)
+  connect registration and resend to localized email delivery.
 - [ ] 1.4 Add fictional clinic data and the bilingual catalogue.
 
 ## 2. Appointment booking

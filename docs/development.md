@@ -1,6 +1,7 @@
 # DentCore — Development and testing
 
-These decisions describe the planned development workflow.
+See the [setup instructions](../README.md#run-locally) for the runnable
+workspace and [progress tracker](progress.md) for the current implementation.
 
 | ID | Decision | Status |
 | --- | --- | --- |
@@ -18,12 +19,30 @@ developer's machine. This keeps hot reload and debugger access straightforward.
 Docker Compose runs the [single-node MongoDB replica set](database-design.md#db-06--transactions-and-time-off)
 used for development. Integration tests use a separate, disposable database.
 
+`pnpm run infra:up` starts both services with ports bound to `127.0.0.1`.
+On first startup, the MongoDB health check initializes `rs0`. The replica
+set advertises `mongodb:27017` inside Compose. The API and scheduler run on
+the host, so the example `MONGODB_URI` uses `directConnection=true` to keep
+the driver on the published port instead of following that internal hostname.
+Each process checks for a writable primary before starting.
+
 ### Local email with Mailpit
 
 Run [Mailpit](https://mailpit.axllent.org/) alongside MongoDB in Docker
 Compose. The local API sends email to Mailpit's SMTP listener. Use its web
 inbox to open verification, password reset, and account reactivation links
 and to inspect booking confirmations in Polish and English.
+
+`pnpm run infra:check` sends a message to `patient@example.test` and looks
+for its unique subject through the Mailpit API. The root `.env` sets the
+published SMTP and inbox ports via `SMTP_PORT` and `MAILPIT_WEB_PORT`.
+
+The API reads [SMTP settings](../apps/backend/src/config/smtp.config.ts) at
+startup. The defaults match local Mailpit: `SMTP_HOST=127.0.0.1`,
+`SMTP_PORT=1025`, `SMTP_SECURE=false` and
+`SMTP_FROM="DentCore <dentcore@example.test>"`. `SMTP_SECURE=true` starts
+TLS immediately on connection. The infrastructure check targets local
+Mailpit independently of the API's sender configuration.
 
 For the [booking milestone](development-roadmap.md#2-appointment-booking),
 check that the confirmation matches the saved visit and that a rejected
@@ -51,6 +70,18 @@ CI reports failures on GitHub. Blocking merges on a failed check requires a
 separate repository rule that makes that check mandatory.
 
 ## Testing strategy
+
+`pnpm run test` excludes `*.integration.test.ts`. Run those files with
+`pnpm run test:integration`. Testcontainers starts MongoDB on a dynamically
+assigned port, and the test uses the container's URI independently of
+`MONGODB_URI`. The container is removed even if a test assertion fails.
+
+`pnpm run test:browser` uses Playwright against the latest frontend build.
+Playwright launches a preview server and the real Express API with a
+disposable Testcontainers database. The test receives a verification email
+at a unique fictional address in the running Mailpit inbox. It uses the
+Mailpit API to follow the same link as a patient. See the [browser test
+setup](../README.md#verify-changes).
 
 | Tool | Example in DentCore |
 | --- | --- |
