@@ -76,6 +76,23 @@ a:hover {
   justify-content: space-between;
   padding-top: 2rem;
 }
+.navigation {
+  display: flex;
+  justify-content: center;
+  gap: clamp(0.75rem, 3vw, 2rem);
+  font-size: 0.94rem;
+  a {
+    color: var(--muted);
+    padding-block: 0.65rem;
+    border-bottom: 2px solid transparent;
+    &:hover,
+    &[aria-current='page'] {
+      text-decoration: none;
+      color: var(--action);
+      border-color: var(--accent);
+    }
+  }
+}
 .brand {
   color: var(--text);
   font-size: 1.6rem;
@@ -328,6 +345,14 @@ a:hover {
   }
   .header {
     padding-top: 1.3rem;
+    flex-wrap: wrap;
+    row-gap: 1rem;
+  }
+  .navigation {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+    font-size: 0.86rem;
   }
   .brand {
     font-size: 1.35rem;

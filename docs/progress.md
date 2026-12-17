@@ -1,6 +1,6 @@
 # DentCore — Progress
 
-**Next:** 1.4 — Add fictional clinic data and the bilingual catalogue.
+**Next:** 2.1 — Calculate appointment availability for a bounded date range.
 
 Check off each task when its [roadmap](development-roadmap.md) acceptance
 criteria pass. Update the next task in the same change.
@@ -28,7 +28,9 @@ criteria pass. Update the next task in the same change.
   for account persistence, profiles and preferences.
   [Awaited verification events](walkthroughs/003-authentication-and-roles.md#email-notifications-follow-up)
   connect registration and resend to localized email delivery.
-- [ ] 1.4 Add fictional clinic data and the bilingual catalogue.
+- [x] 1.4 Add fictional clinic data and the [bilingual catalogue](walkthroughs/004-clinic-catalogue.md).
+  Verified repeatable seeding, split shifts, both selection paths, URL
+  recovery and Polish fallback for a missing English description.
 
 ## 2. Appointment booking
 

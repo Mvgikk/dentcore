@@ -11,6 +11,7 @@ export const queryClient = new QueryClient({ defaultOptions: { queries: { retry:
 export const publicApi = axios.create({ baseURL: '/api/v1' });
 export const api = axios.create({ baseURL: '/api/v1' });
 export const profileKey = ['profile'] as const;
+export const catalogueKey = ['catalogue'] as const;
 
 let accessToken: string | null | undefined;
 let pendingRefresh: Promise<void> | undefined;
@@ -19,8 +20,11 @@ let sessionVersion = 0;
 function switchAccount(token: string | null | undefined) {
   sessionVersion++;
   accessToken = token;
-  void queryClient.cancelQueries();
-  queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== profileKey[0] });
+  void queryClient.cancelQueries({ predicate: (query) => query.queryKey[0] !== catalogueKey[0] });
+  queryClient.removeQueries({
+    predicate: (query) =>
+      query.queryKey[0] !== profileKey[0] && query.queryKey[0] !== catalogueKey[0],
+  });
   if (token === null) queryClient.setQueryData(profileKey, null);
   else void queryClient.resetQueries({ queryKey: profileKey });
 }

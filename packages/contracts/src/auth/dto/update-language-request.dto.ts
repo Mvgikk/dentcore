@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { languageSchema } from '../auth.schemas.ts';
+import { languageSchema } from '../../common/language.schema.ts';
 
 export const updateLanguageRequestSchema = z.strictObject({
   language: languageSchema,

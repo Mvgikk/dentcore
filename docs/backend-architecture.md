@@ -22,6 +22,7 @@ The following decisions describe the planned structure.
 | --- | --- |
 | `auth` | Registration and verification workflows, login, authorization, password recovery, tokens, and sessions |
 | `users` | Account creation, lookups, active status, profiles, preferences, and user persistence, including deactivation, reactivation, and deletion |
+| `catalogue` | Public, localized view of active dentists and the treatments they offer |
 | `dentists` | Dentist profiles, weekly shifts, and treatment and specialization assignments |
 | `treatments` | Catalogue, prices, durations, translations, and deactivation |
 | `specializations` | Shared catalogue of professional specializations |
@@ -39,6 +40,16 @@ Use feature-prefixed files in each backend module:
 - `services/<feature>.service.ts` coordinates business rules and persistence.
   Keep supporting services in the same directory. For example, login calls
   `PasswordService.matches()` and then `TokenService.signAccessToken()`.
+
+### Public catalogue
+
+[CatalogueService](../apps/backend/src/modules/catalogue/services/catalogue.service.ts)
+reads dentists, treatments and specializations together for the
+[public catalogue](api.md#public-catalogue). The clinic is small enough to
+return all compatible choices in one response. This keeps both selection
+paths consistent without storing a second list of assignments on treatments.
+The [seed command](../README.md#browse-the-fictional-clinic) runs separately
+from server startup so starting the API never adds fictional records.
 
 ### Authentication and users
 

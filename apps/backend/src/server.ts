@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { databaseEnv, port } from '@dentcore/config';
-import { connectDatabase, initAuthModels } from '@dentcore/database';
+import { connectDatabase, initAppModels } from '@dentcore/database';
 import { z } from 'zod';
 import { createApp } from './app.ts';
 import { HttpConstants } from './common/constants/http.constants.ts';
@@ -25,7 +25,7 @@ const signingKey = env.JWT_SECRET
   : randomBytes(TokenConstants.SIGNING_KEY_BYTES);
 const database = await connectDatabase(env.MONGODB_URI);
 const app = createApp({
-  models: await initAuthModels(database),
+  models: await initAppModels(database),
   origin,
   key: signingKey,
   emailService: EmailService.create(smtpConfig),

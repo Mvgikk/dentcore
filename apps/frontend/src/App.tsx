@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Globe2 } from 'lucide-react';
 import { lazy, Suspense, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, Route, Routes } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, Route, Routes } from 'react-router';
 import clinic from './assets/clinic.svg';
 import { Account, Problem } from './features/auth/Account';
 import { useProfile } from './features/auth/profile';
@@ -18,6 +18,9 @@ const RegisterForm = lazy(async () => ({
 }));
 const VerifyEmail = lazy(async () => ({
   default: (await import('./features/auth/VerifyEmail')).VerifyEmail,
+}));
+const Catalogue = lazy(async () => ({
+  default: (await import('./features/catalogue/Catalogue')).Catalogue,
 }));
 
 export function App() {
@@ -61,6 +64,13 @@ export function App() {
             Dent<span>Core</span>
           </span>
         </Link>
+        <nav className={styles.navigation}>
+          <NavLink to="/treatments">{t('treatments')}</NavLink>
+          <NavLink to="/dentists">{t('dentists')}</NavLink>
+          <NavLink to="/" end>
+            {t(user ? 'account' : 'signIn')}
+          </NavLink>
+        </nav>
         <div className={styles.languages} role="group" aria-label={t('languages')}>
           <Globe2 size={18} aria-hidden />
           {(['pl', 'en'] as const).map((lng) => (
@@ -76,40 +86,46 @@ export function App() {
           ))}
         </div>
       </header>
-      <main className={styles.main}>
-        <aside className={styles.art}>
-          <img src={clinic} alt="" />
-          <h2>{t('clinic')}</h2>
-          <p>{t('caption')}</p>
-        </aside>
-        <section className={styles.content}>
-          {changeLanguage.isError && <Problem error={changeLanguage.error} />}
-          {profile.isPending ? (
-            <p role="status">{t('loading')}</p>
-          ) : profile.isError ? (
-            <>
-              <Problem error={profile.error} />
-              <button className={styles.primary} onClick={() => void profile.refetch()}>
-                {t('retry')}
-              </button>
-            </>
-          ) : (
-            <Suspense fallback={<p role="status">{t('loading')}</p>}>
-              <Routes>
-                <Route path="/" element={home} />
-                <Route
-                  path="/register"
-                  element={
-                    user ? <Navigate to="/" replace /> : <RegisterForm language={language} />
-                  }
-                />
-                <Route path="/verify-email" element={<VerifyEmail signedIn={!!user} />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </Suspense>
-          )}
-        </section>
-      </main>
+      <Suspense fallback={<p role="status">{t('loading')}</p>}>
+        <Routes>
+          <Route path="/treatments" element={<Catalogue page="treatments" language={language} />} />
+          <Route path="/dentists" element={<Catalogue page="dentists" language={language} />} />
+          <Route
+            element={
+              <main className={styles.main}>
+                <aside className={styles.art}>
+                  <img src={clinic} alt="" />
+                  <h2>{t('clinic')}</h2>
+                  <p>{t('caption')}</p>
+                </aside>
+                <section className={styles.content}>
+                  {profile.isPending ? (
+                    <p role="status">{t('loading')}</p>
+                  ) : profile.isError ? (
+                    <>
+                      <Problem error={profile.error} />
+                      <button className={styles.primary} onClick={() => void profile.refetch()}>
+                        {t('retry')}
+                      </button>
+                    </>
+                  ) : (
+                    <Outlet />
+                  )}
+                </section>
+              </main>
+            }
+          >
+            <Route path="/" element={home} />
+            <Route
+              path="/register"
+              element={user ? <Navigate to="/" replace /> : <RegisterForm language={language} />}
+            />
+            <Route path="/verify-email" element={<VerifyEmail signedIn={!!user} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </Suspense>
+      {changeLanguage.isError && <Problem error={changeLanguage.error} />}
     </div>
   );
 }

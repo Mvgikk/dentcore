@@ -16,6 +16,26 @@ paths. Use `treatments` for the clinic catalogue. Examples:
 | `GET /api/v1/time-off` | List absences for administrative use |
 | `GET /api/v1/auth/sessions` | List the signed-in user's active sessions |
 
+### Public catalogue
+
+`GET /api/v1/catalogue` returns the clinic's combined selection data without
+authentication. The only query parameter is `language` (`pl` by default, or
+`en`). Unsupported languages, repeated values and unknown parameters return
+`422 INVALID_INPUT`. Missing English fields fall back to Polish independently.
+
+On `200`, `data` contains two arrays:
+
+| Field | Public fields on each item |
+| --- | --- |
+| `dentists` | `id`, `firstName`, `lastName`, `biography`, `qualifications`, `specializations` (names), `treatmentIds` |
+| `treatments` | `id`, `name`, `description`, `durationMinutes`, `priceGrosz` (100 grosz = 1 PLN) |
+
+This single-clinic response includes all active, compatible pairs without
+pagination. For a dentist, use `treatmentIds` to find treatments. For a
+treatment, find dentists whose list contains its ID. Both arrays are empty
+if there are no pairs. The response omits weekly shifts and makes no
+guarantee about appointment availability.
+
 ### Authentication endpoints
 
 All paths below start with `/api/v1`. Send JSON for requests with bodies.
