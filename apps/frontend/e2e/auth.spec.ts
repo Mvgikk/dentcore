@@ -14,6 +14,9 @@ test('a patient registers, verifies through Mailpit, restores a session and sign
   await page.getByRole('link', { name: 'Create account' }).click();
   await page.getByLabel('First name').fill('Anna');
   await page.getByLabel('Last name').fill('Nowak');
+  await page.getByLabel('Email address').fill('invalid');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText('Enter a valid email address.')).toBeVisible();
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Create account' }).click();

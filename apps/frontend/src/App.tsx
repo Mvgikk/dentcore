@@ -1,3 +1,4 @@
+import type { Language, UpdateLanguageRequestDto } from '@dentcore/contracts';
 import { useMutation } from '@tanstack/react-query';
 import { Globe2 } from 'lucide-react';
 import { lazy, Suspense, useEffect } from 'react';
@@ -22,9 +23,10 @@ export function App() {
   const user = profile.data;
   const language = user?.language ?? (localStorage.getItem('language') === 'en' ? 'en' : 'pl');
   const changeLanguage = useMutation({
-    mutationFn: async (next: 'pl' | 'en') => {
+    mutationFn: async (next: Language) => {
       if (user) {
-        await api.patch('/auth/me', { language: next });
+        const input: UpdateLanguageRequestDto = { language: next };
+        await api.patch<void>('/auth/me', input);
         await queryClient.invalidateQueries({ queryKey: profileKey });
       } else {
         localStorage.setItem('language', next);
@@ -94,7 +96,9 @@ export function App() {
                 <Route path="/" element={home} />
                 <Route
                   path="/register"
-                  element={user ? <Navigate to="/" replace /> : <RegisterForm />}
+                  element={
+                    user ? <Navigate to="/" replace /> : <RegisterForm language={language} />
+                  }
                 />
                 <Route path="/verify-email" element={<VerifyEmail signedIn={!!user} />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

@@ -239,6 +239,9 @@ importers:
 
   apps/frontend:
     dependencies:
+      '@dentcore/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@fontsource-variable/inter':
         specifier: ^5.3.2
         version: 5.3.2

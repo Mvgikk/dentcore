@@ -1,32 +1,23 @@
+import {
+  loginRequestSchema,
+  registerRequestSchema,
+  type ApiResponse,
+  type Language,
+  type RegisterRequestDto,
+  type RegisterResponseDto,
+} from '@dentcore/contracts';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, MailCheck } from 'lucide-react';
 import { useState, type ComponentProps } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { z } from 'zod';
 import { login, publicApi } from '../../lib/api';
 import { Problem } from './Account';
 import styles from '../../App.module.scss';
 
-const email = z.string().trim().max(254, 'emailInvalid').pipe(z.email('emailInvalid'));
-const name = z
-  .string()
-  .trim()
-  .min(1, 'nameInvalid')
-  .max(80, 'nameInvalid')
-  .regex(/^[^\p{Cc}]+$/u, 'nameInvalid');
-const registration = z.object({
-  firstName: name,
-  lastName: name,
-  email,
-  password: z.string().min(12, 'passwordHint').max(128, 'passwordHint'),
-});
-const credentials = z.object({
-  email,
-  password: z.string().min(1, 'passwordRequired').max(128, 'passwordHint'),
-  rememberMe: z.boolean(),
-});
+// Language comes from the header switch, not an editable form field.
+const registerFormSchema = registerRequestSchema.omit({ language: true });
 
 function Field({
   error,
@@ -77,7 +68,7 @@ export function LoginForm() {
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({
-    resolver: zodResolver(credentials),
+    resolver: zodResolver(loginRequestSchema),
     defaultValues: { rememberMe: false },
   });
   const submit = handleSubmit(async (values) => {
@@ -97,13 +88,16 @@ export function LoginForm() {
           {...register('email')}
           autoComplete="email"
           type="email"
-          error={errors.email?.message}
+          error={errors.email && 'emailInvalid'}
         />
         <Field
           {...register('password')}
           autoComplete="current-password"
           type="password"
-          error={errors.password?.message}
+          error={
+            errors.password &&
+            (errors.password.type === 'too_big' ? 'passwordHint' : 'passwordRequired')
+          }
         />
         <label className={styles.remember}>
           <input type="checkbox" {...register('rememberMe')} />
@@ -121,8 +115,8 @@ export function LoginForm() {
   );
 }
 
-export function RegisterForm() {
-  const { t, i18n } = useTranslation();
+export function RegisterForm({ language }: { language: Language }) {
+  const { t } = useTranslation();
   const [problem, setProblem] = useState<unknown>();
   const [recipient, setRecipient] = useState('');
   const {
@@ -130,12 +124,13 @@ export function RegisterForm() {
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({
-    resolver: zodResolver(registration),
+    resolver: zodResolver(registerFormSchema),
   });
   const submit = handleSubmit(async (values) => {
     setProblem(null);
     try {
-      await publicApi.post('/auth/register', { ...values, language: i18n.language });
+      const input: RegisterRequestDto = { ...values, language };
+      await publicApi.post<ApiResponse<RegisterResponseDto>>('/auth/register', input);
       setRecipient(values.email);
     } catch (error) {
       setProblem(error);
@@ -163,25 +158,25 @@ export function RegisterForm() {
           <Field
             {...register('firstName')}
             autoComplete="given-name"
-            error={errors.firstName?.message}
+            error={errors.firstName && 'nameInvalid'}
           />
           <Field
             {...register('lastName')}
             autoComplete="family-name"
-            error={errors.lastName?.message}
+            error={errors.lastName && 'nameInvalid'}
           />
         </div>
         <Field
           {...register('email')}
           autoComplete="email"
           type="email"
-          error={errors.email?.message}
+          error={errors.email && 'emailInvalid'}
         />
         <Field
           {...register('password')}
           autoComplete="new-password"
           type="password"
-          error={errors.password?.message}
+          error={errors.password && 'passwordHint'}
         />
         {!!problem && <Problem error={problem} />}
         <button className={styles.primary} disabled={isSubmitting}>

@@ -1,9 +1,9 @@
+import type { UserProfileResponseDto } from '@dentcore/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { BadgeCheck, LogOut, MailCheck, ShieldCheck, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { api, errorKey, logout, profileKey, publicApi, queryClient } from '../../lib/api';
-import type { Profile } from './profile';
 import styles from '../../App.module.scss';
 
 export function Problem({ error }: { error: unknown }) {
@@ -56,15 +56,15 @@ export function VerifyEmail({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-export function Account({ user }: { user: Profile }) {
+export function Account({ user }: { user: UserProfileResponseDto }) {
   const { t } = useTranslation();
   const admin = user.role === 'administrator';
   const access = useQuery({
     queryKey: ['admin', 'access'],
     enabled: admin,
-    queryFn: async () => (await api.get('/admin/access')).status,
+    queryFn: async () => (await api.get<void>('/admin/access')).status,
   });
-  const resend = useMutation({ mutationFn: () => api.post('/auth/resend-verification') });
+  const resend = useMutation({ mutationFn: () => api.post<void>('/auth/resend-verification') });
   const signOut = useMutation({ mutationFn: logout });
   const Badge = admin ? ShieldCheck : UserRound;
   return (

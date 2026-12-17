@@ -1,3 +1,9 @@
+import type {
+  AccessTokenResponseDto,
+  ApiResponse,
+  LoginRequestDto,
+  ProblemDetailsDto,
+} from '@dentcore/contracts';
 import { QueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 
@@ -6,7 +12,6 @@ export const publicApi = axios.create({ baseURL: '/api/v1' });
 export const api = axios.create({ baseURL: '/api/v1' });
 export const profileKey = ['profile'] as const;
 
-type Credentials = { data: { accessToken: string } };
 let accessToken: string | null | undefined;
 let pendingRefresh: Promise<void> | undefined;
 let sessionVersion = 0;
@@ -33,7 +38,7 @@ changes.onmessage = (event) => {
 function refresh() {
   pendingRefresh ??= withCookieLock(async () => {
     try {
-      const { data } = await publicApi.post<Credentials>('/auth/refresh');
+      const { data } = await publicApi.post<ApiResponse<AccessTokenResponseDto>>('/auth/refresh');
       accessToken = data.data.accessToken;
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
@@ -47,9 +52,12 @@ function refresh() {
   return pendingRefresh;
 }
 
-export async function login(input: { email: string; password: string; rememberMe: boolean }) {
+export async function login(input: LoginRequestDto) {
   await withCookieLock(async () => {
-    const { data } = await publicApi.post<Credentials>('/auth/login', input);
+    const { data } = await publicApi.post<ApiResponse<AccessTokenResponseDto>>(
+      '/auth/login',
+      input,
+    );
     switchAccount(data.data.accessToken);
     changes.postMessage('login');
   });
@@ -57,7 +65,7 @@ export async function login(input: { email: string; password: string; rememberMe
 
 export async function logout() {
   await withCookieLock(async () => {
-    await publicApi.post('/auth/logout');
+    await publicApi.post<void>('/auth/logout');
     switchAccount(null);
     changes.postMessage('logout');
   });
@@ -89,5 +97,7 @@ api.interceptors.response.use(undefined, async (error: unknown) => {
 });
 
 export function errorKey(error: unknown): string {
-  return axios.isAxiosError(error) ? (error.response?.data?.code ?? 'FAILED') : 'FAILED';
+  return axios.isAxiosError<ProblemDetailsDto>(error)
+    ? (error.response?.data?.code ?? 'FAILED')
+    : 'FAILED';
 }
