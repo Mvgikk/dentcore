@@ -12,7 +12,8 @@ import { TimeConstants } from '../../../common/constants/time.constants.ts';
 import { ApiError } from '../../../common/errors/api.error.ts';
 import { UnauthorizedError } from '../../../common/errors/unauthorized.error.ts';
 import type { SendVerification, VerificationRecipient } from '../../notifications/verification.ts';
-import { AccountConstants, SessionConstants, TokenConstants } from '../auth.constants.ts';
+import { AccountConstants } from '../../users/users.constants.ts';
+import { SessionConstants, TokenConstants } from '../auth.constants.ts';
 import PasswordService from './passwords.service.ts';
 import TokenService, { type Identity } from './tokens.service.ts';
 

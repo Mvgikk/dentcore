@@ -7,6 +7,7 @@ import { createApp } from '../src/app.ts';
 import { TimeConstants } from '../src/common/constants/time.constants.ts';
 import AuthService from '../src/modules/auth/services/auth.service.ts';
 import TokenService from '../src/modules/auth/services/tokens.service.ts';
+import UsersService from '../src/modules/users/services/users.service.ts';
 
 const origin = 'http://localhost:5173';
 const messages = new Map<string, string>();
@@ -131,6 +132,21 @@ it('allows unverified login and consumes exactly one verification, even concurre
   ]);
   expect(results.map((result) => result.status).sort()).toEqual([204, 422]);
   expect((await profile()).body.data.emailVerified).toBe(true);
+});
+
+it('keeps credentials out of user lookups', async () => {
+  const users = UsersService.create(models.User);
+  const input = patient('preferences');
+  await post('register').send(input).expect(201);
+
+  const user = await users.findByEmail(input.email);
+  expect(user).toMatchObject({ email: input.email, language: 'pl' });
+  const id = user!._id.toString();
+  for (const account of [user, await users.findById(id)]) {
+    expect(account).not.toHaveProperty('passwordHash');
+    expect(account).not.toHaveProperty('verificationHash');
+    expect(account).not.toHaveProperty('verificationExpiresAt');
+  }
 });
 
 it('replaces expired links, and rejects inactive users on login and refresh', async () => {

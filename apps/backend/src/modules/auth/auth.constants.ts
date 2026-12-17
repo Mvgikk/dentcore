@@ -1,11 +1,5 @@
 import { TimeConstants } from '../../common/constants/time.constants.ts';
 
-export const AccountConstants = {
-  ACTIVE_STATUS: 'active',
-  PATIENT_ROLE: 'patient',
-  ADMIN_ROLE: 'administrator',
-} as const;
-
 export const PasswordConstants = {
   HASH_VERSION: 'scrypt-v1',
   ENCODING: 'hex',
