@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { connectDatabase, initAuthModels, type AuthModels } from '@dentcore/database';
+import { connectDatabase, initAppModels, type AppModels } from '@dentcore/database';
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -15,7 +15,7 @@ const key = randomBytes(32);
 const messages = new Map<string, string[]>();
 let container: StartedMongoDBContainer;
 let db: Awaited<ReturnType<typeof connectDatabase>>;
-let models: AuthModels;
+let models: AppModels;
 let app: ReturnType<typeof createApp>;
 
 beforeAll(async () => {
@@ -23,7 +23,7 @@ beforeAll(async () => {
   db = await connectDatabase(
     `${container.getConnectionString()}/auth_test?replicaSet=rs0&directConnection=true`,
   );
-  models = await initAuthModels(db);
+  models = await initAppModels(db);
 }, 180_000);
 
 beforeEach(() => {
