@@ -64,6 +64,11 @@ it('rejects malformed, cross-origin and role-bearing submissions before registra
     .send('{')
     .expect(400)
     .expect('Content-Type', /problem\+json/);
+  const oversized = await post('register')
+    .send({ firstName: 'a'.repeat(16 * 1024) })
+    .expect(413)
+    .expect('Content-Type', /problem\+json/);
+  expect(oversized.body.code).toBe('BODY_TOO_LARGE');
   await post('register')
     .send({ ...input, role: 'administrator' })
     .expect(422);

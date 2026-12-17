@@ -7,7 +7,7 @@ import type {
   VerifyEmailRequestDto,
 } from '@dentcore/contracts';
 import type { AuthModels } from '@dentcore/database';
-import { ApiError } from '../../errors.ts';
+import { ApiError } from '../../common/errors/api.error.ts';
 import type { SendVerification, VerificationRecipient } from '../notifications/verification.ts';
 import { hashPassword, matchesPassword } from './passwords.ts';
 import { accessTokens, digest, newToken, unauthorized, type Identity } from './tokens.ts';

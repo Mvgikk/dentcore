@@ -2,17 +2,7 @@ import { STATUS_CODES } from 'node:http';
 import type { ProblemDetailsDto } from '@dentcore/contracts';
 import type { ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
-
-export class ApiError extends Error {
-  readonly status: number;
-  readonly code: string;
-
-  constructor(status: number, code: string, detail: string) {
-    super(detail);
-    this.status = status;
-    this.code = code;
-  }
-}
+import { ApiError } from '../errors/api.error.ts';
 
 function problem(error: unknown) {
   if (error instanceof ApiError) return error;

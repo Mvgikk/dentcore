@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { userRoleSchema } from '@dentcore/contracts';
 import { SignJWT, jwtVerify, errors } from 'jose';
 import { z } from 'zod';
-import { ApiError } from '../../errors.ts';
+import { ApiError } from '../../common/errors/api.error.ts';
 
 export function newToken() {
   return randomBytes(32).toString('base64url');

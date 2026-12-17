@@ -1,6 +1,7 @@
 import type { ApiResponse, HealthResponseDto } from '@dentcore/contracts';
 import express from 'express';
-import { ApiError, errorHandler } from './errors.ts';
+import { errorHandler } from './common/middleware/error-handler.middleware.ts';
+import { notFound } from './common/middleware/not-found.middleware.ts';
 import { authRouter } from './modules/auth/auth.routes.ts';
 import type { AuthOptions } from './modules/auth/auth.service.ts';
 
@@ -15,9 +16,7 @@ export function createApp(auth?: AuthOptions) {
 
   if (auth) app.use('/api/v1', express.json({ limit: '16kb' }), authRouter(auth));
 
-  app.use(() => {
-    throw new ApiError(404, 'ROUTE_NOT_FOUND', 'No route matches this request.');
-  });
+  app.use(notFound);
   app.use(errorHandler);
 
   return app;

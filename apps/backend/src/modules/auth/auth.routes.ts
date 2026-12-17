@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { ApiError } from '../../errors.ts';
+import { ApiError } from '../../common/errors/api.error.ts';
 import { createAuthController } from './auth.controller.ts';
 import { createAuthService, type AuthOptions, type AuthService } from './auth.service.ts';
 import { unauthorized, type Identity } from './tokens.ts';
