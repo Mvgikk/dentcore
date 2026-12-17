@@ -25,6 +25,7 @@ export const TokenConstants = {
   ACCESS_TOKEN_TTL: '15m',
   OPAQUE_TOKEN_BYTES: 32,
   DIGEST_ALGORITHM: 'sha256',
+  VERIFICATION_TTL_HOURS: 24,
 } as const;
 
 export const SessionConstants = {

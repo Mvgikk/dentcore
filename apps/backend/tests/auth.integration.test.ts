@@ -88,6 +88,7 @@ it('rejects malformed, cross-origin and role-bearing submissions before registra
 
 it('allows unverified login and consumes exactly one verification, even concurrently', async () => {
   const input = patient('verification');
+  const requestedAt = Date.now();
   const registration = await post('register')
     .send({
       firstName: ` ${input.firstName} `,
@@ -102,8 +103,11 @@ it('allows unverified login and consumes exactly one verification, even concurre
     .expect(409);
   const token = messages.get(input.email)!;
   const stored = await models.User.findOne({ email: input.email }).select(
-    '+verificationHash +passwordHash',
+    '+verificationHash +verificationExpiresAt +passwordHash',
   );
+  const verificationExpiry = stored?.verificationExpiresAt?.getTime();
+  expect(verificationExpiry).toBeGreaterThanOrEqual(requestedAt + TimeConstants.DAY_MS);
+  expect(verificationExpiry).toBeLessThanOrEqual(Date.now() + TimeConstants.DAY_MS);
   expect(stored?.verificationHash).toBe(TokenService.digest(token));
   expect(stored?.passwordHash).not.toContain(input.password);
   const failedLogin = await post('login')

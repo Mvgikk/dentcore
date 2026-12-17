@@ -12,7 +12,7 @@ import { TimeConstants } from '../../../common/constants/time.constants.ts';
 import { ApiError } from '../../../common/errors/api.error.ts';
 import { UnauthorizedError } from '../../../common/errors/unauthorized.error.ts';
 import type { SendVerification, VerificationRecipient } from '../../notifications/verification.ts';
-import { AccountConstants, SessionConstants } from '../auth.constants.ts';
+import { AccountConstants, SessionConstants, TokenConstants } from '../auth.constants.ts';
 import PasswordService from './passwords.service.ts';
 import TokenService, { type Identity } from './tokens.service.ts';
 
@@ -31,9 +31,10 @@ interface SessionCredentials {
 }
 
 function verificationFields(token: string) {
+  const lifetimeMs = TokenConstants.VERIFICATION_TTL_HOURS * TimeConstants.HOUR_MS;
   return {
     verificationHash: TokenService.digest(token),
-    verificationExpiresAt: new Date(Date.now() + TimeConstants.DAY_MS),
+    verificationExpiresAt: new Date(Date.now() + lifetimeMs),
   };
 }
 
@@ -77,7 +78,7 @@ async function deliver(
   token: string,
 ) {
   try {
-    await sendVerification(recipient, token);
+    await sendVerification(recipient, token, TokenConstants.VERIFICATION_TTL_HOURS);
   } catch {
     throw new ApiError(503, 'MAIL_UNAVAILABLE', 'Sign in and request a new verification email.');
   }

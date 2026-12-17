@@ -29,6 +29,7 @@ test('a patient registers, verifies through Mailpit, restores a session and sign
   expect(messages).toHaveLength(1);
   const message = await (await request.get(`${inbox}/message/${messages[0].ID}`)).json();
   expect(message.Subject).toContain('Verify your email');
+  expect(message.Text).toContain('valid for 24 hours');
   const link = message.Text.trim().split('\n').at(-1);
   expect(link).toMatch(`${baseURL}/verify-email#`);
   await page.goto(link);
