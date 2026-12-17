@@ -23,8 +23,9 @@ criteria pass. Update the next task in the same change.
 - [x] 1.3 Implement registration, verification, authentication, and roles.
   Verified the bilingual browser flow through Mailpit, concurrent refresh
   rotation, logout, and administrator access checks.
-  [Shared DTOs and separate auth routes, controller and service](walkthroughs/003-authentication-and-roles.md#shared-dto-follow-up)
-  are in place.
+  Uses [shared DTOs](walkthroughs/003-authentication-and-roles.md#shared-dto-follow-up)
+  and a [users module](walkthroughs/003-authentication-and-roles.md#users-module-follow-up)
+  for account persistence, profiles and preferences.
 - [ ] 1.4 Add fictional clinic data and the bilingual catalogue.
 
 ## 2. Appointment booking

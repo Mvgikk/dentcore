@@ -19,8 +19,8 @@ The following decisions describe the planned structure.
 
 | Module under `apps/backend/src/modules` | Responsibility |
 | --- | --- |
-| `auth` | Registration, login, verification, password recovery, tokens, and session management |
-| `users` | Profiles, preferences, deactivation, reactivation, and account deletion |
+| `auth` | Registration and verification workflows, login, authorization, password recovery, tokens, and sessions |
+| `users` | Account creation, lookups, active status, profiles, preferences, and user persistence, including deactivation, reactivation, and deletion |
 | `dentists` | Dentist profiles, weekly shifts, and treatment and specialization assignments |
 | `treatments` | Catalogue, prices, durations, translations, and deactivation |
 | `specializations` | Shared catalogue of professional specializations |
@@ -31,16 +31,33 @@ The following decisions describe the planned structure.
 
 Use feature-prefixed files in each backend module:
 
-- `<feature>.routes.ts` registers endpoints and applies middleware in order.
+- `<feature>.routes.ts` registers only its own controller's endpoints and
+  applies middleware in order.
 - `<feature>.controller.ts` parses requests, calls the service and writes
   HTTP responses, including cookies and status codes.
 - `services/<feature>.service.ts` coordinates business rules and persistence.
   Keep supporting services in the same directory. For example, login calls
   `PasswordService.matches()` and then `TokenService.signAccessToken()`.
 
-For example, [auth.routes.ts](../apps/backend/src/modules/auth/auth.routes.ts)
-creates one auth service and passes it to both the authorization middleware
-and [auth.controller.ts](../apps/backend/src/modules/auth/auth.controller.ts).
+### Authentication and users
+
+[createApp()](../apps/backend/src/app.ts) binds the `User` model to
+[UsersService](../apps/backend/src/modules/users/services/users.service.ts),
+then injects that instance and the `Session` model into `AuthService.create()`.
+Dependencies run from `auth` to `users`. The users module never imports auth.
+
+Auth hashes passwords, issues verification tokens and coordinates delivery.
+Users persists the hashes and performs conditional updates, so two requests
+cannot consume the same verification link. Only `findLoginCredentials()`
+selects the password hash. `profile()` explicitly maps public fields.
+
+[auth.routes.ts](../apps/backend/src/modules/auth/auth.routes.ts) registers
+the auth controller's endpoints. [users.routes.ts](../apps/backend/src/modules/users/users.routes.ts)
+owns `GET /users/me` and `PATCH /users/me`. `createApp()` passes two
+authorization handlers into `usersRouter()` so the users module can apply
+auth policies without importing auth. Both methods require a valid access
+token and an active user. Changing preferences also requires a live session
+and the configured frontend origin.
 
 ## Services and constants
 
@@ -50,8 +67,8 @@ of each service file and export it as the default. For example,
 [PasswordService](../apps/backend/src/modules/auth/services/passwords.service.ts)
 exposes `hash` and `matches` while keeping `derive` private.
 [AuthService.create()](../apps/backend/src/modules/auth/services/auth.service.ts)
-binds dependencies per app instance so a test can supply its own models,
-signing key and verification sender.
+binds dependencies per app instance so a test can supply its own users
+service, session model, signing key and verification sender.
 
 Put reusable values in `common/constants/` and feature policies in
 `modules/<feature>/<feature>.constants.ts`. Use descriptive `as const` objects

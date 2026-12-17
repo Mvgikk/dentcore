@@ -55,7 +55,7 @@ React forms and Axios  →  @dentcore/contracts  ←  Auth controller and servic
 | [`packages/database/src/index.ts`](../../packages/database/src/index.ts) | Modified | Stops exporting the obsolete profile type. |
 | [`apps/backend/src/modules/auth/services/tokens.service.ts`](../../apps/backend/src/modules/auth/services/tokens.service.ts) | Modified, later renamed | Reuses `userRoleSchema` while keeping JWT claims and signing logic private. |
 | [`apps/backend/src/modules/notifications/verification.ts`](../../apps/backend/src/modules/notifications/verification.ts) | Modified | Defines a local `VerificationRecipient` with email and shared `Language`, avoiding a dependency on a database profile. |
-| [`apps/backend/src/modules/auth/services/auth.service.ts`](../../apps/backend/src/modules/auth/services/auth.service.ts) | Renamed from `apps/backend/src/modules/auth/service.ts`, modified | Consumes parsed DTOs. `createUser()` names the fields it saves; `profile()` maps six fields to `UserProfileResponseDto`. Login and refresh return internal `SessionCredentials`. |
+| [`apps/backend/src/modules/auth/services/auth.service.ts`](../../apps/backend/src/modules/auth/services/auth.service.ts) | Renamed from `apps/backend/src/modules/auth/service.ts`, modified | Consumes parsed DTOs. Login and refresh return internal `SessionCredentials`. Account persistence and profile mapping now live in the [users module](#users-module-follow-up). |
 | [`apps/backend/src/modules/auth/auth.controller.ts`](../../apps/backend/src/modules/auth/auth.controller.ts) | Created | `createAuthController(auth)` receives the service and returns named handlers. They parse JSON with the shared schemas and send responses. `issue()` separates the refresh cookie from the public token response. |
 | [`apps/backend/src/modules/auth/auth.routes.ts`](../../apps/backend/src/modules/auth/auth.routes.ts) | Renamed from `apps/backend/src/modules/auth/routes.ts`, modified | `authRouter()` wires the service into middleware and the controller. Each route lists the checks that run before its handler. |
 | [`apps/backend/scripts/init-admin.ts`](../../apps/backend/scripts/init-admin.ts) | Modified | Reuses the shared registration schema for account details. The script still controls role assignment. |
@@ -145,10 +145,10 @@ both use the same private `derive()` function.
 | --- | --- | --- |
 | [`apps/backend/src/common/constants/time.constants.ts`](../../apps/backend/src/common/constants/time.constants.ts) | Created | Defines millisecond conversions independently of any session or token lifetime. |
 | [`apps/backend/src/common/constants/http.constants.ts`](../../apps/backend/src/common/constants/http.constants.ts), [`apps/backend/src/common/constants/database.constants.ts`](../../apps/backend/src/common/constants/database.constants.ts) | Created | Name the API prefix, request limit, rate-limit window and MongoDB duplicate-key code. |
-| [`apps/backend/src/modules/auth/auth.constants.ts`](../../apps/backend/src/modules/auth/auth.constants.ts) | Created | Groups account, password, token, session and request-limit policies. The access token lifetime is shared by signing and verification. |
+| [`apps/backend/src/modules/auth/auth.constants.ts`](../../apps/backend/src/modules/auth/auth.constants.ts) | Created | Groups password, token, session and request-limit policies. The access token lifetime is shared by signing and verification. |
 | [`apps/backend/src/modules/notifications/notifications.constants.ts`](../../apps/backend/src/modules/notifications/notifications.constants.ts), [`apps/backend/src/modules/notifications/verification.ts`](../../apps/backend/src/modules/notifications/verification.ts) | Created constants, modified mailer | SMTP timeouts belong to notifications. Auth supplies the link lifetime to the mailer so the text and database expiry agree. |
 | [`apps/backend/src/modules/auth/services/passwords.service.ts`](../../apps/backend/src/modules/auth/services/passwords.service.ts), [`apps/backend/src/modules/auth/services/tokens.service.ts`](../../apps/backend/src/modules/auth/services/tokens.service.ts) | Moved and modified | `PasswordService` and `TokenService` group stateless functions. The caller supplies the signing key for each JWT operation. |
-| [`apps/backend/src/modules/auth/services/auth.service.ts`](../../apps/backend/src/modules/auth/services/auth.service.ts) | Moved from `apps/backend/src/modules/auth/auth.service.ts`, modified | `AuthService.create()` binds the models, key and sender. The returned object lists the operations available to the controller and middleware. |
+| [`apps/backend/src/modules/auth/services/auth.service.ts`](../../apps/backend/src/modules/auth/services/auth.service.ts) | Moved from `apps/backend/src/modules/auth/auth.service.ts`, modified | `AuthService.create()` binds per-app dependencies. The returned object lists the operations available to the controller and middleware. |
 | [`apps/backend/src/server.ts`](../../apps/backend/src/server.ts), [`apps/backend/src/app.ts`](../../apps/backend/src/app.ts), [`apps/backend/src/common/middleware/rate-limit.middleware.ts`](../../apps/backend/src/common/middleware/rate-limit.middleware.ts) | Modified | Apply shared HTTP settings. The server still reads environment values and builds the runtime signing key. |
 | [`apps/backend/src/modules/auth/auth.routes.ts`](../../apps/backend/src/modules/auth/auth.routes.ts), [`apps/backend/src/modules/auth/auth.controller.ts`](../../apps/backend/src/modules/auth/auth.controller.ts), [`apps/backend/src/modules/auth/middleware/authorize.middleware.ts`](../../apps/backend/src/modules/auth/middleware/authorize.middleware.ts) | Modified | Wire the same `AuthServiceInstance` into the handlers and middleware. The router selects quotas; the controller uses the same cookie settings for issue and logout. |
 | [`apps/backend/scripts/init-admin.ts`](../../apps/backend/scripts/init-admin.ts) | Modified | Calls `AuthService.initializeAdmin()` without constructing an HTTP application. |
@@ -161,11 +161,65 @@ tests and builds. `pnpm run test:integration` passed 6 tests.
 A separate Node check verified password hashes in both directions between
 the previous and refactored services.
 
+## Users module follow-up
+
+### 1. Give user records one owner
+
+| File | Change | Review focus |
+| --- | --- | --- |
+| [`apps/backend/src/modules/users/users.constants.ts`](../../apps/backend/src/modules/users/users.constants.ts) | Created | Owns active status and role names so users can enforce account rules without importing auth. |
+| [`apps/backend/src/modules/auth/auth.constants.ts`](../../apps/backend/src/modules/auth/auth.constants.ts) | Modified | Moves `AccountConstants` to users. Session and credential policies stay in auth. |
+| [`apps/backend/src/modules/users/services/users.service.ts`](../../apps/backend/src/modules/users/services/users.service.ts) | Created | `UsersService.create(User)` binds the model. Compare `findById()` and `findByEmail()` with `findLoginCredentials()`, the only lookup that requests the password hash. `createUser()` handles duplicate emails, `profile()` maps six public fields, and conditional writes enforce status and verification rules. |
+
+### 2. Inject users into authentication and HTTP handlers
+
+| File | Change | Review focus |
+| --- | --- | --- |
+| [`apps/backend/src/modules/auth/services/auth.service.ts`](../../apps/backend/src/modules/auth/services/auth.service.ts) | Modified | Uses the injected users service for account operations. Auth prepares password hashes and verification data, sends links and manages `Session` directly. |
+| [`apps/backend/scripts/init-admin.ts`](../../apps/backend/scripts/init-admin.ts) | Modified | Builds the users service for `initializeAdmin()` so the CLI shares account creation without requiring an HTTP server. |
+| [`apps/backend/src/modules/users/users.controller.ts`](../../apps/backend/src/modules/users/users.controller.ts) | Created | Reads the authenticated subject, validates language changes and returns the profile or a `204`. |
+| [`apps/backend/src/modules/auth/auth.controller.ts`](../../apps/backend/src/modules/auth/auth.controller.ts) | Modified | Transfers both profile handlers to the users controller while retaining login and cookie handling. |
+| [`apps/backend/src/modules/auth/auth.routes.ts`](../../apps/backend/src/modules/auth/auth.routes.ts) | Modified | Registers only auth controller handlers. Scopes cache and origin middleware so the users router can apply its own policies. |
+| [`apps/backend/src/modules/users/users.routes.ts`](../../apps/backend/src/modules/users/users.routes.ts) | Created | `usersRouter()` registers `GET /users/me` and `PATCH /users/me` with the users controller. Reads require a bearer token; writes also require a live session. |
+| [`apps/backend/src/app.ts`](../../apps/backend/src/app.ts) | Modified | `createApp()` constructs users first, injects it into auth, and mounts both routers under `/api/v1`. It supplies the authorization handlers to `usersRouter()` so the users module never imports auth. |
+| [`apps/frontend/src/App.tsx`](../../apps/frontend/src/App.tsx), [`apps/frontend/src/features/auth/profile.ts`](../../apps/frontend/src/features/auth/profile.ts) | Modified | `changeLanguage` writes to `/users/me` and invalidates `profileKey`. `useProfile()` reloads the same resource. |
+
+**Trace a preference change:** `PATCH /api/v1/users/me` passes through the JSON
+parser in `app.ts`, then `noStore`, `requireOrigin()` and `requireLiveSession`
+in `users.routes.ts`. `app.ts` creates the last handler with
+`authorize(auth, { live: true })`. The middleware verifies the JWT, checks
+the session in MongoDB and stores the identity in `res.locals`. In
+`users.controller.ts`, `setLanguage()` validates the body and passes the
+authenticated ID to `users.setLanguage()`. Its `User.updateOne()` matches
+both ID and active status in the same write. Success returns `204`; if the
+account was deactivated, the global error handler returns `401` and the
+saved language stays unchanged.
+
+### 3. Verify the boundary
+
+| File | Change | Review focus |
+| --- | --- | --- |
+| [`apps/backend/tests/auth.integration.test.ts`](../../apps/backend/tests/auth.integration.test.ts) | Modified | Checks that ordinary lookups exclude credentials, valid preferences persist, and inactive accounts cannot read or change profiles. Covers administrator provisioning, removal of the old routes, authorization, origin checks and cache headers. |
+| [`docs/api.md`](../api.md#current-user-endpoints) | Modified | Documents both current-user operations and their access requirements. |
+| [`docs/backend-architecture.md`](../backend-architecture.md#authentication-and-users) | Modified | Records ownership of user data and the direction of dependencies. |
+| [`docs/progress.md`](../progress.md) | Modified | Links the module split to task 1.3. |
+
+Before the route move, `pnpm run test:integration` passed 7 tests in 2 files
+and `PLAYWRIGHT_CHANNEL=chrome pnpm run test:browser` passed 1/1 with Mailpit.
+
+After the route move, `pnpm run check` passed formatting, lint, type checks,
+4 fast tests and builds. A Node check found no import cycles in 25 backend
+source files. `pnpm run test:integration` could not start MongoDB because
+Docker was unresponsive, also blocking the Mailpit browser suite. A Supertest
+check with in-memory models verified both new paths, the old paths' `404`
+responses, origin and session checks, and cache headers. A Chrome check
+with a mocked API confirmed the profile read, language update and refetch.
+
 ## 1. Read the contract before the implementation
 
 | File | Change | What it contributes |
 | --- | --- | --- |
-| [`docs/api.md`](../api.md) | Modified | The authentication table defines inputs, success responses, error codes, origin checks and which endpoints require a live session. Compare `GET /auth/me` with `PATCH /auth/me`. |
+| [`docs/api.md`](../api.md) | Modified | The authentication and current user tables define inputs, success responses, origin checks and which endpoints require a live session. Compare `GET /users/me` with `PATCH /users/me`. |
 | [`docs/database-design.md`](../database-design.md) | Modified | Explains why verification data belongs to a user while the rotating credential belongs to a session. A conditional update can consume either token in a single document write. |
 | [`.env.example`](../../.env.example) | Modified | Adds `FRONTEND_ORIGIN` for browser origin checks and verification links. Documents the optional local signing key without storing a secret. |
 | [`apps/backend/package.json`](../../apps/backend/package.json) | Modified | Adds `jose` for JWTs, `cookie` for parsing, `express-rate-limit` for throttling and Nodemailer for SMTP. Adds `admin:init` and test dependencies for operating against real MongoDB. |
@@ -200,11 +254,11 @@ eventually. The service must still reject an expired session immediately.
 | File | Change | What it contributes |
 | --- | --- | --- |
 | [`apps/backend/src/modules/notifications/verification.ts`](../../apps/backend/src/modules/notifications/verification.ts) | Created | `verificationMailer(origin, port)` returns a `SendVerification` function. It delivers Polish or English text via SMTP and puts the token after `#`, outside the initial HTTP request URL. |
-| [`apps/backend/src/modules/auth/service.ts`](../../apps/backend/src/modules/auth/services/auth.service.ts) | Created, later renamed | `AuthService.create()` accepts models, a key and the mail function. Its methods coordinate hashing, account checks, session writes and delivery without receiving Express requests. `initializeAdmin()` shares account creation with a different, fixed role. |
-| [`apps/backend/src/modules/auth/routes.ts`](../../apps/backend/src/modules/auth/auth.routes.ts) | Created, later split | `authRouter()` checks the origin and applies rate limits. `authorize()` enforces bearer, role and optional live-session checks. The handlers now live in `auth.controller.ts`. |
-| [`apps/backend/src/app.ts`](../../apps/backend/src/app.ts) | Modified | `createApp(auth?)` mounts a 16 KB JSON parser and the router under `/api/v1` when dependencies are supplied. Unknown routes now throw `ApiError`; `errorHandler` runs last. Health tests can still call `createApp()` alone. |
+| [`apps/backend/src/modules/auth/service.ts`](../../apps/backend/src/modules/auth/services/auth.service.ts) | Created, later renamed | `AuthService.create()` accepts a users service, session model, key and mail function. Its methods coordinate hashing, account checks, session writes and delivery without receiving Express requests. `initializeAdmin()` shares account creation with a different, fixed role. |
+| [`apps/backend/src/modules/auth/routes.ts`](../../apps/backend/src/modules/auth/auth.routes.ts) | Created, later split | `authRouter()` checks the origin and applies rate limits. `authorize()` enforces bearer, role and optional live-session checks before dispatch to the auth controller. |
+| [`apps/backend/src/app.ts`](../../apps/backend/src/app.ts) | Modified | `createApp(options?)` mounts a 16 KB JSON parser and the router under `/api/v1` when dependencies are supplied. Unknown routes now throw `ApiError`; `errorHandler` runs last. Health tests can still call `createApp()` alone. |
 | [`apps/backend/src/server.ts`](../../apps/backend/src/server.ts) | Modified | The startup code validates API settings, connects, initializes models and passes the signing key, origin and mailer into `createApp`. A missing local key generates a fresh one; production requires `JWT_SECRET`. |
-| [`apps/backend/scripts/init-admin.ts`](../../apps/backend/scripts/init-admin.ts) | Created | Reads `ADMIN_*` values, reuses `registerRequestSchema.safeParse()` and calls `initializeAdmin()` with real models. Closes the connection in `finally`. It creates a verified administrator and rejects an existing email instead of promoting a patient. |
+| [`apps/backend/scripts/init-admin.ts`](../../apps/backend/scripts/init-admin.ts) | Created | Reads `ADMIN_*` values, reuses `registerRequestSchema.safeParse()` and calls `initializeAdmin()` with the users service. Closes the connection in `finally`. It creates a verified administrator and rejects an existing email instead of promoting a patient. |
 
 **Why inject the mailer?** The service calls the same `sendVerification`
 function in every environment. The API integration test supplies a function
@@ -219,7 +273,7 @@ same service sends a real message to Mailpit.
 | [`apps/frontend/src/locales/en.ts`](../../apps/frontend/src/locales/en.ts) | Created | Provides the English equivalents. `typeof pl` makes missing translation keys a TypeScript error. |
 | [`apps/frontend/src/lib/i18n.ts`](../../apps/frontend/src/lib/i18n.ts) | Created | Connects both dictionaries to React through `initReactI18next`. Reads the guest language from `localStorage` and falls back to Polish. |
 | [`apps/frontend/src/lib/api.ts`](../../apps/frontend/src/lib/api.ts) | Created | Exports the shared query client, `publicApi` and authenticated `api`. The latter attaches the in-memory bearer token. `refresh()`, `switchAccount()` and the interceptors coordinate rotation, one retry and account changes. |
-| [`apps/frontend/src/features/auth/profile.ts`](../../apps/frontend/src/features/auth/profile.ts) | Created | `useProfile()` queries `/auth/me` under `profileKey`. It turns `UNAUTHORIZED` into a guest (`null`), preserves other failures for the UI and refreshes signed-in profiles on window focus. |
+| [`apps/frontend/src/features/auth/profile.ts`](../../apps/frontend/src/features/auth/profile.ts) | Created | `useProfile()` queries `/users/me` under `profileKey`. It turns `UNAUTHORIZED` into a guest (`null`), preserves other failures for the UI and refreshes signed-in profiles on window focus. |
 | [`apps/frontend/src/main.tsx`](../../apps/frontend/src/main.tsx) | Modified | Loads Inter and translations. `QueryClientProvider` and `BrowserRouter` put the shared cache and URL navigation above `App`, so every screen uses the same instances. |
 
 In `lib/api.ts`, distinguish `undefined` (the tab has not yet tried to
@@ -236,7 +290,7 @@ announces login or logout, without broadcasting the access token.
 | [`apps/frontend/src/features/auth/Forms.tsx`](../../apps/frontend/src/features/auth/Forms.tsx) | Created | `Field` associates labels, hints and password visibility controls. `RegisterForm` and `LoginForm` use React Hook Form with `zodResolver`, submit through the clients above and surface failures through `Problem`. |
 | [`apps/frontend/src/assets/clinic.svg`](../../apps/frontend/src/assets/clinic.svg) | Created | Supplies the local dental-clinic illustration. It is decorative, so the surrounding UI remains understandable without it. |
 | [`apps/frontend/src/App.module.scss`](../../apps/frontend/src/App.module.scss) | Modified | Extends the initial palette into surface, action, focus and error styles. The desktop illustration and form sit side by side; narrow screens prioritize the form. |
-| [`apps/frontend/src/App.tsx`](../../apps/frontend/src/App.tsx) | Modified | Composes the above pieces. `/` selects login or account from `useProfile()`, `/register` loads the registration form and `/verify-email` shows verification. Language changes update guest storage or call `PATCH /auth/me` and invalidate the profile. |
+| [`apps/frontend/src/App.tsx`](../../apps/frontend/src/App.tsx) | Modified | Composes the above pieces. `/` selects login or account from `useProfile()`, `/register` loads the registration form and `/verify-email` shows verification. Language changes update guest storage or call `PATCH /users/me` and invalidate the profile. |
 
 ## 6. Read the evidence from the smallest test to the full browser
 
@@ -265,17 +319,17 @@ announces login or logout, without broadcasting the access token.
 
 1. **Browser input.** `RegisterForm` in `Forms.tsx` runs `handleSubmit` with the Zod resolver. `publicApi.post('/auth/register', ...)` includes the selected language. The Axios base URL and Vite proxy produce `POST /api/v1/auth/register`.
 2. **HTTP boundary.** `createApp()` in `app.ts` parses JSON. `authRouter()` in `auth.routes.ts` sets `Cache-Control: no-store`, checks `Origin` and applies `mailLimit`. Then `controller.register()` in `auth.controller.ts` runs `registerRequestSchema.parse(req.body)` and passes the parsed DTO to `auth.register()`.
-3. **Account write.** `register()` in `auth.service.ts` calls `TokenService.generateOpaqueToken()` and `createUser()` with the fixed role `patient`. `PasswordService.hash()` derives the password hash. `verificationFields()` supplies a token digest and 24-hour expiry. `User.create()` writes the document; a duplicate email becomes `409 EMAIL_IN_USE`.
+3. **Account write.** `register()` in `auth.service.ts` calls `prepareAccount()` to hash the password, then generates a token. `prepareVerification()` supplies its digest and 24-hour expiry. `users.createUser()` receives the fixed `patient` role and writes the document with `User.create()`; a duplicate email becomes `409 EMAIL_IN_USE`.
 4. **Delivery and rendering.** `deliver()` calls the injected `verificationMailer()` sender. On success the controller returns `201` with `data.emailVerified: false`. `RegisterForm` sets `recipient` and renders the inbox instructions. If SMTP fails after the write, the account exists; `503 MAIL_UNAVAILABLE` directs the patient to sign in and request another link.
 5. **Explicit confirmation.** The link opens `/verify-email#<token>`. `VerifyEmail` reads `useLocation().hash`. Only the button sends `POST /api/v1/auth/verify-email`, so fetching the page alone does not consume the link.
-6. **Single-use update.** `verifyEmail()` matches the digest, unexpired deadline, active status and unverified flag in one `User.updateOne()`. It sets `emailVerified` and removes both verification fields. The first matching request returns `204`; reuse returns `422 INVALID_LINK`. The component refreshes a signed-in profile and replaces the URL to remove the token.
+6. **Single-use update.** `verifyEmail()` sends the digest to `users.markEmailVerified()`. One `User.updateOne()` checks the digest, deadline, active status and unverified flag, sets `emailVerified` and removes both verification fields. The first matching request returns `204`; reuse returns `422 INVALID_LINK`. The component refreshes a signed-in profile and replaces the URL to remove the token.
 
 ## Execution flow B: sign in, reload and sign out
 
-1. `LoginForm` calls `login()` in `lib/api.ts`. After the origin and rate-limit checks in `auth.routes.ts`, the `/auth/login` controller validates credentials and passes them plus the user agent to `auth.login()`. That method selects `passwordHash`, calls `PasswordService.matches()` and checks account status. Unverified patients may sign in.
+1. `LoginForm` calls `login()` in `lib/api.ts`. After the origin and rate-limit checks in `auth.routes.ts`, the `/auth/login` controller validates credentials and passes them plus the user agent to `auth.login()`. `users.findLoginCredentials()` selects the hash for an active account. Auth calls `PasswordService.matches()` even if no account matched. Unverified patients may sign in.
 2. `Session.create()` records the user, device, refresh digest and fixed expiry: 24 hours or 30 days with **Remember me**. `TokenService.signAccessToken()` includes the user ID, session ID and role. `issue()` returns the access JWT as JSON and sets the opaque refresh value in the `Secure`, `HttpOnly`, `SameSite=Strict` `__Host-dentcore` cookie.
-3. `switchAccount()` stores the JWT in memory and resets the profile query. `useProfile()` requests `GET /auth/me`; `authorize()` verifies the JWT and writes the identity to `res.locals`. `profile()` selects the public fields. `App` now renders `Account`.
-4. On reload, the access token is gone. The request interceptor calls `refresh()` before fetching the profile. The browser supplies the cookie. `auth.refresh()` uses `Session.findOneAndUpdate()` to match the old digest, no revocation and a future expiry, replacing the digest in that same write. Only one competing request can match. `activeUser()` then loads the current role for a new JWT.
+3. `switchAccount()` stores the JWT in memory and resets the profile query. `useProfile()` requests `GET /users/me`; `authorize()` verifies the JWT and writes the identity to `res.locals`. The users controller calls `users.profile()` to select the active account's public fields. `App` now renders `Account`.
+4. On reload, the access token is gone. The request interceptor calls `refresh()` before fetching the profile. The browser supplies the cookie. `auth.refresh()` uses `Session.findOneAndUpdate()` to match the old digest, no revocation and a future expiry, replacing the digest in that same write. Only one competing request can match. `users.getActiveById()` then loads the current role for a new JWT.
 5. For an eligible `401`, the response interceptor can refresh and replay **once** through `publicApi`, which has no retry interceptor. `sessionVersion` prevents replay across an account change. A rejected refresh clears the local session.
 6. `Account` calls `logout()`. The API revokes the matching session and clears the cookie. `switchAccount(null)` clears the local profile and the tab broadcasts logout. A later refresh fails even if the old cookie is supplied manually.
 
@@ -292,10 +346,10 @@ check only for an administrator, but a direct request still goes through
 | Administrator JWT with a revoked or expired session | `requireLiveSession()` cannot match the user, session and validity conditions. | `401` |
 | Administrator JWT with a matching live session | Middleware calls `next()` and the controller grants panel access. | `204` |
 
-Compare this with `GET /auth/me`: it reads the active user but skips the
+Compare this with `GET /users/me`: it reads the active user but skips the
 session lookup. A previously issued JWT can still authorize that ordinary
 read until it expires. The logout integration case deliberately checks both
-the permitted read and the immediately rejected `PATCH /auth/me`.
+the permitted read and the immediately rejected `PATCH /users/me`.
 
 ## Verification recorded for 1.3
 
