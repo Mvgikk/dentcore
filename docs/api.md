@@ -32,8 +32,6 @@ also checks session ownership, revocation, and expiry in MongoDB.
 | `POST /auth/login` | Public. `email`, `password`, optional boolean `rememberMe` (default `false`). | `200` with `data.accessToken` and a refresh cookie. |
 | `POST /auth/refresh` | Refresh cookie. No body. | `200` with `data.accessToken` and a replacement cookie. |
 | `POST /auth/logout` | Refresh cookie. No body. | `204`. Revokes the matching session and clears the cookie. |
-| `GET /auth/me` | Bearer. | `200` with `firstName`, `lastName`, `email`, `language`, `emailVerified`, and `role` in `data`. |
-| `PATCH /auth/me` | Live bearer. `language` (`pl` or `en`). | `204`. Saves the account language. |
 | `GET /admin/access` | Live administrator bearer. | `204`. Authorizes the administrator panel. |
 
 Public registration always creates a `patient`. Names must be 1–80 characters
@@ -54,6 +52,17 @@ If SMTP delivery fails after registration, `MAIL_UNAVAILABLE` (503) means
 the account exists; sign in and request a replacement link. Per-IP limits
 over 15 minutes are 10 combined registrations/resends, 20 logins, 30 link
 confirmations, and 120 refreshes. Excess requests return `RATE_LIMITED` (429).
+
+### Current user endpoints
+
+Both endpoints use the `/api/v1` prefix and require an active account.
+The bearer token identifies the user. Updates also require the configured
+frontend `Origin` and a live session.
+
+| Request | Access and input | Success |
+| --- | --- | --- |
+| `GET /users/me` | Bearer. | `200` with `firstName`, `lastName`, `email`, `language`, `emailVerified`, and `role` in `data`. |
+| `PATCH /users/me` | Live bearer. `language` (`pl` or `en`). | `204`. Saves the account language. |
 
 ## API-02 — Successful responses
 

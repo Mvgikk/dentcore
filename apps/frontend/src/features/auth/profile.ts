@@ -7,7 +7,9 @@ export function useProfile() {
     queryKey: profileKey,
     queryFn: async ({ signal }) => {
       try {
-        const { data } = await api.get<ApiResponse<UserProfileResponseDto>>('/auth/me', { signal });
+        const { data } = await api.get<ApiResponse<UserProfileResponseDto>>('/users/me', {
+          signal,
+        });
         return data.data;
       } catch (error) {
         if (errorKey(error) === 'UNAUTHORIZED') return null;

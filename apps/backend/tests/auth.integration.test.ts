@@ -117,7 +117,7 @@ it('allows unverified login and consumes exactly one verification, even concurre
   expect(failedLogin.body.code).toBe('INVALID_CREDENTIALS');
   const { bearer } = await login(input);
   const profile = () =>
-    request(app).get('/api/v1/auth/me').set('Authorization', bearer).expect(200);
+    request(app).get('/api/v1/users/me').set('Authorization', bearer).expect(200);
   expect((await profile()).body.data).toEqual({
     firstName: input.firstName,
     lastName: input.lastName,
@@ -132,6 +132,18 @@ it('allows unverified login and consumes exactly one verification, even concurre
   ]);
   expect(results.map((result) => result.status).sort()).toEqual([204, 422]);
   expect((await profile()).body.data.emailVerified).toBe(true);
+});
+
+it('protects profile routes and removes the former auth endpoints', async () => {
+  await request(app).get('/api/v1/auth/me').expect(404);
+  await request(app).patch('/api/v1/auth/me').set('Origin', origin).expect(404);
+  await request(app).get('/api/v1/users/me').expect(401).expect('Cache-Control', 'no-store');
+  await request(app).patch('/api/v1/users/me').set('Origin', origin).expect(401);
+  const missingOrigin = await request(app)
+    .patch('/api/v1/users/me')
+    .expect(403)
+    .expect('Cache-Control', 'no-store');
+  expect(missingOrigin.body.code).toBe('INVALID_ORIGIN');
 });
 
 it('keeps credentials out of user lookups and restricts profile changes to active users', async () => {
@@ -151,11 +163,11 @@ it('keeps credentials out of user lookups and restricts profile changes to activ
 
   const update = (language: string) =>
     request(app)
-      .patch('/api/v1/auth/me')
+      .patch('/api/v1/users/me')
       .set('Origin', origin)
       .set('Authorization', bearer)
       .send({ language });
-  const profile = () => request(app).get('/api/v1/auth/me').set('Authorization', bearer);
+  const profile = () => request(app).get('/api/v1/users/me').set('Authorization', bearer);
 
   await update('invalid').expect(422);
   await update('en').expect(204);
@@ -212,13 +224,13 @@ it('rotates once, preserves expiry, and immediately blocks refresh and sensitive
   await post('logout').set('Cookie', rotated).expect(204);
   await post('refresh').set('Cookie', rotated).expect(401);
   await request(app)
-    .patch('/api/v1/auth/me')
+    .patch('/api/v1/users/me')
     .set('Origin', origin)
     .set('Authorization', bearer)
     .send({ language: 'en' })
     .expect(401);
   // Ordinary reads remain stateless until this access token expires.
-  await request(app).get('/api/v1/auth/me').set('Authorization', bearer).expect(200);
+  await request(app).get('/api/v1/users/me').set('Authorization', bearer).expect(200);
 });
 
 it('gates administrator access by role and live session and never promotes existing patients', async () => {

@@ -29,7 +29,7 @@ export function App() {
     mutationFn: async (next: Language) => {
       if (user) {
         const input: UpdateLanguageRequestDto = { language: next };
-        await api.patch<void>('/auth/me', input);
+        await api.patch<void>('/users/me', input);
         await queryClient.invalidateQueries({ queryKey: profileKey });
       } else {
         localStorage.setItem('language', next);
