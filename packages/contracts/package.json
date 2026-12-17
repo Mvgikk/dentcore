@@ -1,0 +1,21 @@
+{
+  "name": "@dentcore/contracts",
+  "private": true,
+  "type": "module",
+  "description": "Shared HTTP request schemas and public response DTOs for the API and frontend.",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "browser": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
