@@ -13,6 +13,7 @@ The following decisions describe the planned structure.
 | BE-03 | Validate incoming requests with Zod. | Validate untrusted data at runtime and infer TypeScript types from the same schemas. |
 | BE-04 | Mount the [REST API](api.md) under `/api/v1`. | Give clients an explicit version for the first API contract. |
 | BE-05 | Use `treatments` for the catalogue of dental services. | Distinguish a bookable treatment from an application service that coordinates a use case. |
+| BE-06 | Share HTTP contracts through `@dentcore/contracts`. | The API and frontend agree on request validation and public response shapes independently of database models. |
 
 ## Module boundaries
 
@@ -28,9 +29,41 @@ The following decisions describe the planned structure.
 | `time-off` | Manage absences and check for conflicting visits |
 | `notifications` | Prepare localized emails and coordinate delivery |
 
-Keep routes, request schemas, controllers, and application services together
-in their feature module. Shared Express middleware and the central error
-handler belong at the application level.
+Use feature-prefixed files in each backend module:
+
+- `<feature>.routes.ts` registers endpoints and applies middleware in order.
+- `<feature>.controller.ts` parses requests, calls the service and writes
+  HTTP responses, including cookies and status codes.
+- `<feature>.service.ts` coordinates business rules and persistence without
+  receiving Express requests or responses.
+
+For example, [auth.routes.ts](../apps/backend/src/modules/auth/auth.routes.ts)
+creates one auth service and passes it to both the authorization middleware
+and [auth.controller.ts](../apps/backend/src/modules/auth/auth.controller.ts).
+
+## Shared HTTP contracts
+
+A data transfer object (DTO) describes the data crossing the API boundary.
+Keep one DTO per `*.dto.ts` file in `packages/contracts/src/<feature>/dto/`.
+Use `common/dto/` for cross-feature envelopes. Export public contracts from
+the [package entry point](../packages/contracts/src/index.ts).
+
+1. Keep a strict Zod request schema and its inferred DTO together, as in
+   [login-request.dto.ts](../packages/contracts/src/auth/dto/login-request.dto.ts).
+   `z.infer` gives the service the **parsed** values,
+   including defaults. Parse every request on the server even when the form
+   uses the same schema.
+2. Define response DTOs as TypeScript interfaces. Explicitly map the public
+   fields from the service result. Type annotations check code at compile
+   time; they do not remove extra fields from a JavaScript object.
+3. Wrap successful JSON in `ApiResponse<T>`. A `204` has no body and errors
+   use `ProblemDetailsDto` directly. Keep cookies, internal session results
+   and Mongoose documents inside the backend.
+
+For example, `login()` returns internal `SessionCredentials`. The `issue()`
+controller helper writes a cookie and sends just `accessToken` in
+`ApiResponse<AccessTokenResponseDto>`. Adding a field to the internal result
+does not add it to the response.
 
 ## Dependencies and persistence
 

@@ -99,6 +99,7 @@ The [development workflow](docs/development.md#testing-strategy) describes test 
 - `apps/backend` — [Express API](docs/backend-architecture.md).
 - `apps/scheduler` — [independent background application](docs/decisions/001-automatic-completion.md).
 - `packages/config` — shared environment validation and Node.js TypeScript settings.
+- `packages/contracts` — [shared API contracts](docs/backend-architecture.md#shared-http-contracts): Zod request schemas and TypeScript response DTOs for the backend and frontend.
 - `packages/database` — Mongoose connections and shared MongoDB operations.
 - `packages/domain` — reserved for shared business rules.
 

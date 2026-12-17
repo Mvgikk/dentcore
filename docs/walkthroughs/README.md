@@ -10,9 +10,9 @@ the change labels describe what happened **at that milestone**.
 | [Foundations](#foundations) | Which requirements shaped the architecture? | `5187c44` and `dc9fec1` | 13 / 0 |
 | [001 · Workspace and applications](001-workspace-and-applications.md) | How do three applications build and start independently? | 1.1 · `eaa555b` | 31 / 2 |
 | [002 · MongoDB, Mailpit and test isolation](002-local-infrastructure.md) | How does each process get a usable database, and how do tests avoid development data? | 1.2 · `a5505c7` | 9 / 14 |
-| [003 · Authentication and roles](003-authentication-and-roles.md) | What connects a React form, an email link, a signed token and a MongoDB session? | 1.3 · working tree based on `a5505c7` | 22 / 20 |
+| [003 · Authentication and roles](003-authentication-and-roles.md) | What connects a React form, a shared DTO, a signed token and a MongoDB session? | 1.3 · `c1fdadf` plus [DTO follow-up](003-authentication-and-roles.md#shared-dto-follow-up) | 22 / 20 before the follow-up and guides |
 
-No files were deleted in these snapshots. The same file can appear in several
+No files were deleted in the original snapshots. The same file can appear in several
 guides. For example, `apps/backend/src/server.ts` first opens an HTTP port,
 then waits for MongoDB, then supplies authentication dependencies.
 
@@ -77,8 +77,8 @@ git show a5505c7:apps/backend/src/server.ts
 git diff a5505c7 -- apps/backend/src/server.ts
 ```
 
-For a new, untracked file such as `apps/backend/src/modules/auth/service.ts`,
-open the linked file directly. It has no earlier Git version. Verification tables
+For the original authentication service, use
+`git show c1fdadf:apps/backend/src/modules/auth/service.ts`. Verification tables
 in the guides report local results recorded during implementation. They are
 separate from the workflow steps configured for GitHub Actions.
 

@@ -1,14 +1,105 @@
 # 003 · Authentication and roles
 
-[Review order](README.md) · [Previous: infrastructure](002-local-infrastructure.md) · **Task 1.3** · `feature/authentication` working tree based on `a5505c7`
+[Review order](README.md) · [Previous: infrastructure](002-local-infrastructure.md) · **Task 1.3** · `a5505c7` → `c1fdadf` and DTO follow-up
 
-At review time, **22 files were new and 20 were modified**, all unstaged.
-`git diff a5505c7 -- <path>` shows a modified file. Open the links for the
-new files: they do not occur in the infrastructure commit.
+The original implementation created 22 files and modified 20, excluding
+the walkthroughs. Use `git show c1fdadf:<path>` for that version. Start with
+the shared contracts below when reviewing the current code. The original
+change labels in sections 1–7 refer to the first implementation.
 
 Start with one distinction from [ADR 002](../decisions/002-authentication-and-session-management.md):
 **a user is an account; a session represents one login**. Verification changes
 the account. Logout revokes one session. A signed access token connects the two.
+
+## Shared DTO follow-up
+
+A DTO describes data sent across the API boundary. Before this refactor, the
+backend derived the profile type from Mongoose and React declared another
+copy. Both now depend on the same small package:
+
+```text
+React forms and Axios  →  @dentcore/contracts  ←  Auth controller and service
+                                                        ↓
+                                                @dentcore/database
+```
+
+### A. Establish the shared package
+
+| File | Change | Review focus |
+| --- | --- | --- |
+| [`packages/contracts/package.json`](../../packages/contracts/package.json) | Created | Exports TypeScript source for development, browsers and type checks, and compiled JavaScript for Node. Zod is the only runtime dependency. |
+| [`packages/contracts/tsconfig.json`](../../packages/contracts/tsconfig.json) | Created | Extends the strict baseline without Node or DOM globals. The same DTOs must work on both sides. |
+| [`packages/contracts/src/common/dto/api-response.dto.ts`](../../packages/contracts/src/common/dto/api-response.dto.ts) | Created | Wraps successful JSON payloads in `ApiResponse<T>`. |
+| [`packages/contracts/src/common/dto/problem-details.dto.ts`](../../packages/contracts/src/common/dto/problem-details.dto.ts) | Created | Describes the error fields read by API clients. |
+| [`packages/contracts/src/health/dto/health-response.dto.ts`](../../packages/contracts/src/health/dto/health-response.dto.ts) | Created | Defines the health endpoint's `status: 'ok'` payload. |
+| [`packages/contracts/src/auth/auth.schemas.ts`](../../packages/contracts/src/auth/auth.schemas.ts) | Created | Shares email normalization, supported languages and roles across the auth contracts. |
+| [`packages/contracts/src/auth/dto/register-request.dto.ts`](../../packages/contracts/src/auth/dto/register-request.dto.ts) | Created | Keeps registration validation and its inferred DTO together. Language defaults to Polish. |
+| [`packages/contracts/src/auth/dto/register-response.dto.ts`](../../packages/contracts/src/auth/dto/register-response.dto.ts) | Created | Describes the initial unverified state of a new patient. |
+| [`packages/contracts/src/auth/dto/verify-email-request.dto.ts`](../../packages/contracts/src/auth/dto/verify-email-request.dto.ts) | Created | Validates the verification token in the browser and the API. |
+| [`packages/contracts/src/auth/dto/login-request.dto.ts`](../../packages/contracts/src/auth/dto/login-request.dto.ts) | Created | Reuses the email schema and defaults `rememberMe` to `false`. |
+| [`packages/contracts/src/auth/dto/access-token-response.dto.ts`](../../packages/contracts/src/auth/dto/access-token-response.dto.ts) | Created | Defines the single public field returned by both login and refresh. |
+| [`packages/contracts/src/auth/dto/user-profile-response.dto.ts`](../../packages/contracts/src/auth/dto/user-profile-response.dto.ts) | Created | Lists the six public fields read by the profile screen. |
+| [`packages/contracts/src/auth/dto/update-language-request.dto.ts`](../../packages/contracts/src/auth/dto/update-language-request.dto.ts) | Created | Limits profile updates to a supported language. |
+| [`packages/contracts/src/index.ts`](../../packages/contracts/src/index.ts) | Created | Re-exports the contracts so both apps import from `@dentcore/contracts` regardless of file layout. |
+| [`apps/backend/package.json`](../../apps/backend/package.json) | Modified | Links the API to the new workspace so Node and TypeScript resolve the same named imports. |
+| [`apps/frontend/package.json`](../../apps/frontend/package.json) | Modified | Links React to the same package without importing backend source. |
+| [`pnpm-lock.yaml`](../../pnpm-lock.yaml) | Modified | Records the new workspace, its Zod dependency and both application links. |
+| [`apps/frontend/tsconfig.json`](../../apps/frontend/tsconfig.json) | Modified | Allows the explicit `.ts` import in the contracts entry point. Vite still emits the browser bundle. |
+
+### B. Separate persistence, service results and HTTP responses
+
+| File | Change | Review focus |
+| --- | --- | --- |
+| `apps/backend/src/modules/auth/schemas.ts` | Deleted | Its rules moved to the shared auth contract. Compare with `git show c1fdadf:apps/backend/src/modules/auth/schemas.ts`. |
+| [`packages/database/src/auth.ts`](../../packages/database/src/auth.ts) | Modified | Removes the model-derived `UserProfile` type. Storage fields and indexes remain the database package's responsibility. |
+| [`packages/database/src/index.ts`](../../packages/database/src/index.ts) | Modified | Stops exporting the obsolete profile type. |
+| [`apps/backend/src/modules/auth/tokens.ts`](../../apps/backend/src/modules/auth/tokens.ts) | Modified | Reuses `userRoleSchema` while keeping JWT claims and signing logic private. |
+| [`apps/backend/src/modules/notifications/verification.ts`](../../apps/backend/src/modules/notifications/verification.ts) | Modified | Defines a local `VerificationRecipient` with email and shared `Language`, avoiding a dependency on a database profile. |
+| [`apps/backend/src/modules/auth/auth.service.ts`](../../apps/backend/src/modules/auth/auth.service.ts) | Renamed from `apps/backend/src/modules/auth/service.ts`, modified | Consumes parsed DTOs. `createUser()` names the fields it saves; `profile()` maps six fields to `UserProfileResponseDto`. Login and refresh return internal `SessionCredentials`. |
+| [`apps/backend/src/modules/auth/auth.controller.ts`](../../apps/backend/src/modules/auth/auth.controller.ts) | Created | `createAuthController(auth)` receives the service and returns named handlers. They parse JSON with the shared schemas and send responses. `issue()` separates the refresh cookie from the public token response. |
+| [`apps/backend/src/modules/auth/auth.routes.ts`](../../apps/backend/src/modules/auth/auth.routes.ts) | Renamed from `apps/backend/src/modules/auth/routes.ts`, modified | `authRouter()` wires the service into middleware and the controller. Each route lists the checks that run before its handler. |
+| [`apps/backend/scripts/init-admin.ts`](../../apps/backend/scripts/init-admin.ts) | Modified | Reuses the shared registration schema for account details. The script still controls role assignment. |
+| [`apps/backend/src/app.ts`](../../apps/backend/src/app.ts) | Modified | Mounts the renamed router and types the health response with the same success envelope as auth. |
+| [`apps/backend/src/errors.ts`](../../apps/backend/src/errors.ts) | Modified | Explicitly maps each error to `ProblemDetailsDto`, outside the success envelope. |
+
+### C. Trace the contract back into React
+
+| File | Change | Review focus |
+| --- | --- | --- |
+| [`apps/frontend/src/lib/api.ts`](../../apps/frontend/src/lib/api.ts) | Modified | `login()` accepts `LoginRequestDto`; both credential calls expect `ApiResponse<AccessTokenResponseDto>`. `errorKey()` reads `ProblemDetailsDto`. |
+| [`apps/frontend/src/features/auth/profile.ts`](../../apps/frontend/src/features/auth/profile.ts) | Modified | `useProfile()` reads the shared profile response, replacing the duplicate client interface. |
+| [`apps/frontend/src/features/auth/Account.tsx`](../../apps/frontend/src/features/auth/Account.tsx) | Modified | Accepts the same profile DTO and treats status-only calls as `void`. |
+| [`apps/frontend/src/features/auth/VerifyEmail.tsx`](../../apps/frontend/src/features/auth/VerifyEmail.tsx) | Created | Moves verification into its own screen. `safeParse()` checks the fragment with the same schema as Express before enabling confirmation. |
+| [`apps/frontend/src/features/auth/Forms.tsx`](../../apps/frontend/src/features/auth/Forms.tsx) | Modified | Derives form validation from the shared schemas and maps field failures to local translations. Registration omits `language` from editable fields and adds it to the submitted DTO. |
+| [`apps/frontend/src/App.tsx`](../../apps/frontend/src/App.tsx) | Modified | Passes the current language to registration, types the preference update and loads verification on demand so the main bundle need not load Zod. |
+
+**Follow one field:** `LoginForm` uses `loginRequestSchema` through
+`zodResolver`. The client sends `rememberMe` in `LoginRequestDto`. The
+`/auth/login` controller runs `.parse()` again, so even a direct HTTP caller
+who omits the field gets `false`. `service.login()` uses it to set the session
+expiry. `issue()` writes expiry and refresh credentials to the cookie and
+returns only `accessToken` in JSON. The client stores that token in memory.
+TypeScript checks both applications, but the explicit mapping is what prevents
+extra service fields from reaching the browser.
+
+### D. Verify the boundary and carry the rule forward
+
+| File | Change | Review focus |
+| --- | --- | --- |
+| [`apps/backend/tests/auth.integration.test.ts`](../../apps/backend/tests/auth.integration.test.ts) | Modified | Checks trimmed names, normalized email, default Polish, the exact registration response and the absence of refresh credentials in the refresh response. |
+| [`apps/frontend/e2e/auth.spec.ts`](../../apps/frontend/e2e/auth.spec.ts) | Modified | Enters an invalid email, checks the translated feedback, then completes registration and verification against the real API. |
+| [`docs/backend-architecture.md`](../backend-architecture.md#shared-http-contracts) | Modified | Records the request-validation and explicit-response-mapping rules for future features. |
+| [`docs/frontend-architecture.md`](../frontend-architecture.md#state-and-data-flow) | Modified | Explains how to reuse schemas while keeping form presentation and language-specific feedback in React. |
+| [`README.md`](../../README.md#workspace) | Modified | Adds the contracts package to the workspace map. |
+| [`docs/walkthroughs/README.md`](README.md) | Modified | Connects the original authentication commit to this follow-up in the review order. |
+| [`docs/progress.md`](../progress.md) | Modified | Links the 1.3 follow-up to this guide. |
+| `AGENTS.md` | Modified locally | Records one file per DTO, feature-prefixed routes, controllers and services, and explicit mappings. |
+
+**Follow-up verification:** `pnpm install --frozen-lockfile` resolved all
+eight workspaces. After splitting the DTOs and extracting the controller,
+`pnpm run check` passed formatting, lint, type checks, 4 fast tests and builds.
+`pnpm run test:integration` passed all 6 tests. `PLAYWRIGHT_CHANNEL=chrome pnpm run test:browser`
+passed the updated browser case (1/1) with Mailpit.
 
 ## 1. Read the contract before the implementation
 
@@ -25,10 +116,10 @@ the account. Logout revokes one session. A signed access token connects the two.
 
 | File | Change | What it contributes |
 | --- | --- | --- |
-| [`packages/database/src/auth.ts`](../../packages/database/src/auth.ts) | Created | Defines Mongoose `User` and `Session` schemas. `initAuthModels(connection)` binds them to the caller's connection and awaits index creation before traffic arrives. `UserProfile` limits the fields intended for display. |
-| [`packages/database/src/index.ts`](../../packages/database/src/index.ts) | Modified | Re-exports `initAuthModels`, `AuthModels` and `UserProfile` beside `connectDatabase()`. The API can use the package's public interface with either a development or test connection. |
+| [`packages/database/src/auth.ts`](../../packages/database/src/auth.ts) | Created | Defines Mongoose `User` and `Session` schemas. `initAuthModels(connection)` binds them to the caller's connection and awaits index creation before traffic arrives. |
+| [`packages/database/src/index.ts`](../../packages/database/src/index.ts) | Modified | Re-exports `initAuthModels` and `AuthModels` beside `connectDatabase()`. The API can use the package's public interface with either a development or test connection. |
 | [`apps/backend/src/errors.ts`](../../apps/backend/src/errors.ts) | Created | `ApiError` carries an HTTP status and stable code. `problem()` maps validation and body-parser failures; `errorHandler` emits Problem Details instead of leaking raw exceptions. |
-| [`apps/backend/src/modules/auth/schemas.ts`](../../apps/backend/src/modules/auth/schemas.ts) | Created | Zod validates request bodies and infers the service input types. Strict registration rejects an injected `role`, normalizes email, defaults language to `pl` and leaves passwords untrimmed. |
+| `apps/backend/src/modules/auth/schemas.ts` | Created, later split | Now in the shared request DTOs. [Registration](../../packages/contracts/src/auth/dto/register-request.dto.ts) rejects an injected `role`, normalizes email, defaults language to `pl` and leaves passwords untrimmed. |
 | [`apps/backend/src/modules/auth/passwords.ts`](../../apps/backend/src/modules/auth/passwords.ts) | Created | `hashPassword()` uses a fresh salt and asynchronous Node `scrypt`. `matchesPassword()` performs a derivation even for unknown addresses and compares equal-length keys with `timingSafeEqual`. |
 | [`apps/backend/src/modules/auth/tokens.ts`](../../apps/backend/src/modules/auth/tokens.ts) | Created | `newToken()` generates 32 random bytes; `digest()` hashes opaque tokens. `accessTokens(key)` issues and verifies 15-minute HS256 JWTs, including issuer, audience, user ID (`sub`), session ID (`sid`) and role. |
 
@@ -49,11 +140,11 @@ eventually. The service must still reject an expired session immediately.
 | File | Change | What it contributes |
 | --- | --- | --- |
 | [`apps/backend/src/modules/notifications/verification.ts`](../../apps/backend/src/modules/notifications/verification.ts) | Created | `verificationMailer(origin, port)` returns a `SendVerification` function. It delivers Polish or English text via SMTP and puts the token after `#`, outside the initial HTTP request URL. |
-| [`apps/backend/src/modules/auth/service.ts`](../../apps/backend/src/modules/auth/service.ts) | Created | `createAuthService()` accepts models, a key and the mail function. Its methods coordinate hashing, account checks, session writes and delivery without receiving Express requests. `initializeAdmin()` shares account creation with a different, fixed role. |
-| [`apps/backend/src/modules/auth/routes.ts`](../../apps/backend/src/modules/auth/routes.ts) | Created | `authRouter()` contains the thin controller callbacks. It checks the origin, applies rate limits, parses inputs and calls the service. `authorize()` enforces bearer, role and optional live-session checks. `issue()` separates the cookie from the JSON response. |
+| [`apps/backend/src/modules/auth/service.ts`](../../apps/backend/src/modules/auth/auth.service.ts) | Created, later renamed | `createAuthService()` accepts models, a key and the mail function. Its methods coordinate hashing, account checks, session writes and delivery without receiving Express requests. `initializeAdmin()` shares account creation with a different, fixed role. |
+| [`apps/backend/src/modules/auth/routes.ts`](../../apps/backend/src/modules/auth/auth.routes.ts) | Created, later split | `authRouter()` checks the origin and applies rate limits. `authorize()` enforces bearer, role and optional live-session checks. The handlers now live in `auth.controller.ts`. |
 | [`apps/backend/src/app.ts`](../../apps/backend/src/app.ts) | Modified | `createApp(auth?)` mounts a 16 KB JSON parser and the router under `/api/v1` when dependencies are supplied. Unknown routes now throw `ApiError`; `errorHandler` runs last. Health tests can still call `createApp()` alone. |
 | [`apps/backend/src/server.ts`](../../apps/backend/src/server.ts) | Modified | The startup code validates API settings, connects, initializes models and passes the signing key, origin and mailer into `createApp`. A missing local key generates a fresh one; production requires `JWT_SECRET`. |
-| [`apps/backend/scripts/init-admin.ts`](../../apps/backend/scripts/init-admin.ts) | Created | Reads `ADMIN_*` values, reuses `registration.safeParse()` and calls `initializeAdmin()` with real models. Closes the connection in `finally`. It creates a verified administrator and rejects an existing email instead of promoting a patient. |
+| [`apps/backend/scripts/init-admin.ts`](../../apps/backend/scripts/init-admin.ts) | Created | Reads `ADMIN_*` values, reuses `registerRequestSchema.safeParse()` and calls `initializeAdmin()` with real models. Closes the connection in `finally`. It creates a verified administrator and rejects an existing email instead of promoting a patient. |
 
 **Why inject the mailer?** The service calls the same `sendVerification`
 function in every environment. The API integration test supplies a function
@@ -81,7 +172,7 @@ announces login or logout, without broadcasting the access token.
 
 | File | Change | What it contributes |
 | --- | --- | --- |
-| [`apps/frontend/src/features/auth/Account.tsx`](../../apps/frontend/src/features/auth/Account.tsx) | Created | `Problem` maps errors to translated feedback. `VerifyEmail` reads the URL fragment and waits for confirmation. `Account` displays profile state, requests a replacement link, checks administrator access and handles logout. |
+| [`apps/frontend/src/features/auth/Account.tsx`](../../apps/frontend/src/features/auth/Account.tsx) | Created | `Problem` maps errors to translated feedback. `Account` displays profile state, requests a replacement link, checks administrator access and handles logout. Verification now lives in `VerifyEmail.tsx`. |
 | [`apps/frontend/src/features/auth/Forms.tsx`](../../apps/frontend/src/features/auth/Forms.tsx) | Created | `Field` associates labels, hints and password visibility controls. `RegisterForm` and `LoginForm` use React Hook Form with `zodResolver`, submit through the clients above and surface failures through `Problem`. |
 | [`apps/frontend/src/assets/clinic.svg`](../../apps/frontend/src/assets/clinic.svg) | Created | Supplies the local dental-clinic illustration. It is decorative, so the surrounding UI remains understandable without it. |
 | [`apps/frontend/src/App.module.scss`](../../apps/frontend/src/App.module.scss) | Modified | Extends the initial palette into surface, action, focus and error styles. The desktop illustration and form sit side by side; narrow screens prioritize the form. |
@@ -113,8 +204,8 @@ announces login or logout, without broadcasting the access token.
 ## Execution flow A: register and verify a patient
 
 1. **Browser input.** `RegisterForm` in `Forms.tsx` runs `handleSubmit` with the Zod resolver. `publicApi.post('/auth/register', ...)` includes the selected language. The Axios base URL and Vite proxy produce `POST /api/v1/auth/register`.
-2. **HTTP boundary.** `createApp()` in `app.ts` parses JSON. `authRouter()` in `routes.ts` sets `Cache-Control: no-store`, checks `Origin`, applies `mailLimit`, then runs `registration.parse(req.body)`. The browser's validation is a convenience; the server decides what is valid.
-3. **Account write.** `register()` in `service.ts` calls `newToken()` and `createUser()` with the fixed role `patient`. `hashPassword()` derives the password hash. `verificationFields()` supplies a token digest and 24-hour expiry. `User.create()` writes the document; a duplicate email becomes `409 EMAIL_IN_USE`.
+2. **HTTP boundary.** `createApp()` in `app.ts` parses JSON. `authRouter()` in `auth.routes.ts` sets `Cache-Control: no-store`, checks `Origin` and applies `mailLimit`. Then `controller.register()` in `auth.controller.ts` runs `registerRequestSchema.parse(req.body)` and passes the parsed DTO to `auth.register()`.
+3. **Account write.** `register()` in `auth.service.ts` calls `newToken()` and `createUser()` with the fixed role `patient`. `hashPassword()` derives the password hash. `verificationFields()` supplies a token digest and 24-hour expiry. `User.create()` writes the document; a duplicate email becomes `409 EMAIL_IN_USE`.
 4. **Delivery and rendering.** `deliver()` calls the injected `verificationMailer()` sender. On success the controller returns `201` with `data.emailVerified: false`. `RegisterForm` sets `recipient` and renders the inbox instructions. If SMTP fails after the write, the account exists; `503 MAIL_UNAVAILABLE` directs the patient to sign in and request another link.
 5. **Explicit confirmation.** The link opens `/verify-email#<token>`. `VerifyEmail` reads `useLocation().hash`. Only the button sends `POST /api/v1/auth/verify-email`, so fetching the page alone does not consume the link.
 6. **Single-use update.** `verifyEmail()` matches the digest, unexpired deadline, active status and unverified flag in one `User.updateOne()`. It sets `emailVerified` and removes both verification fields. The first matching request returns `204`; reuse returns `422 INVALID_LINK`. The component refreshes a signed-in profile and replaces the URL to remove the token.
@@ -130,7 +221,7 @@ announces login or logout, without broadcasting the access token.
 
 ## Execution flow C: where access is enforced
 
-Follow `GET /api/v1/admin/access` in `routes.ts`. `Account` asks for this
+Follow `GET /api/v1/admin/access` in `auth.routes.ts`. `Account` asks for this
 check only for an administrator, but a direct request still goes through
 `authorize(auth, { role: 'administrator', live: true })`:
 
