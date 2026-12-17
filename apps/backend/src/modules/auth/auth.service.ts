@@ -10,7 +10,7 @@ import type { AuthModels } from '@dentcore/database';
 import { ApiError } from '../../common/errors/api.error.ts';
 import { UnauthorizedError } from '../../common/errors/unauthorized.error.ts';
 import type { SendVerification, VerificationRecipient } from '../notifications/verification.ts';
-import { hashPassword, matchesPassword } from './passwords.ts';
+import PasswordService from './services/passwords.service.ts';
 import { accessTokens, digest, newToken, type Identity } from './tokens.ts';
 
 const day = 24 * 60 * 60 * 1000;
@@ -25,7 +25,7 @@ async function createUser(
   role: UserRole,
   token?: string,
 ) {
-  const passwordHash = await hashPassword(input.password);
+  const passwordHash = await PasswordService.hash(input.password);
   try {
     await models.User.create({
       firstName: input.firstName,
@@ -117,7 +117,7 @@ export function createAuthService({ models, key, sendVerification }: AuthOptions
 
     async login(input: LoginRequestDto, device: string): Promise<SessionCredentials> {
       const user = await User.findOne({ email: input.email }).select('+passwordHash');
-      const valid = await matchesPassword(input.password, user?.passwordHash);
+      const valid = await PasswordService.matches(input.password, user?.passwordHash);
       if (!valid || !user || user.status !== 'active') {
         throw new ApiError(401, 'INVALID_CREDENTIALS', 'Incorrect email or password.');
       }
