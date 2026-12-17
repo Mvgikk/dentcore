@@ -196,6 +196,9 @@ importers:
       '@dentcore/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@dentcore/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@dentcore/database':
         specifier: workspace:*
         version: link:../../packages/database

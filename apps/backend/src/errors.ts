@@ -1,4 +1,5 @@
 import { STATUS_CODES } from 'node:http';
+import type { ProblemDetailsDto } from '@dentcore/contracts';
 import type { ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
 
@@ -32,15 +33,13 @@ function problem(error: unknown) {
 
 export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
   if (res.headersSent) return next(error);
-  const { status, code, message } = problem(error);
-  res
-    .status(status)
-    .type('application/problem+json')
-    .json({
-      type: `/problems/${code.toLowerCase().replaceAll('_', '-')}`,
-      title: STATUS_CODES[status],
-      status,
-      detail: message,
-      code,
-    });
+  const failure = problem(error);
+  const body: ProblemDetailsDto = {
+    type: `/problems/${failure.code.toLowerCase().replaceAll('_', '-')}`,
+    title: STATUS_CODES[failure.status] ?? 'Error',
+    status: failure.status,
+    detail: failure.message,
+    code: failure.code,
+  };
+  res.status(failure.status).type('application/problem+json').json(body);
 };

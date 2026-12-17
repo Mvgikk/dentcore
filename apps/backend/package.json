@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@dentcore/config": "workspace:*",
+    "@dentcore/contracts": "workspace:*",
     "@dentcore/database": "workspace:*",
     "cookie": "^2.0.2",
     "express": "^5.3.0",

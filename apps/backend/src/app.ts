@@ -1,3 +1,4 @@
+import type { ApiResponse, HealthResponseDto } from '@dentcore/contracts';
 import express from 'express';
 import { ApiError, errorHandler } from './errors.ts';
 import { authRouter } from './modules/auth/routes.ts';
@@ -8,7 +9,8 @@ export function createApp(auth?: AuthOptions) {
   app.disable('x-powered-by');
 
   app.get('/api/v1/health', (_request, response) => {
-    response.json({ data: { status: 'ok' } });
+    const body: ApiResponse<HealthResponseDto> = { data: { status: 'ok' } };
+    response.json(body);
   });
 
   if (auth) app.use('/api/v1', express.json({ limit: '16kb' }), authRouter(auth));
