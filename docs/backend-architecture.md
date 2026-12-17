@@ -34,12 +34,32 @@ Use feature-prefixed files in each backend module:
 - `<feature>.routes.ts` registers endpoints and applies middleware in order.
 - `<feature>.controller.ts` parses requests, calls the service and writes
   HTTP responses, including cookies and status codes.
-- `<feature>.service.ts` coordinates business rules and persistence without
-  receiving Express requests or responses.
+- `services/<feature>.service.ts` coordinates business rules and persistence.
+  Keep supporting services in the same directory. For example, login calls
+  `PasswordService.matches()` and then `TokenService.signAccessToken()`.
 
 For example, [auth.routes.ts](../apps/backend/src/modules/auth/auth.routes.ts)
 creates one auth service and passes it to both the authorization middleware
 and [auth.controller.ts](../apps/backend/src/modules/auth/auth.controller.ts).
+
+## Services and constants
+
+Define service operations as named functions and keep private helpers at
+module scope. List the public operations on a PascalCase object at the bottom
+of each service file and export it as the default. For example,
+[PasswordService](../apps/backend/src/modules/auth/services/passwords.service.ts)
+exposes `hash` and `matches` while keeping `derive` private.
+[AuthService.create()](../apps/backend/src/modules/auth/services/auth.service.ts)
+binds dependencies per app instance so a test can supply its own models,
+signing key and verification sender.
+
+Put reusable values in `common/constants/` and feature policies in
+`modules/<feature>/<feature>.constants.ts`. Use descriptive `as const` objects
+with `UPPER_SNAKE_CASE` properties and explicit units. For example,
+[TimeConstants.DAY_MS](../apps/backend/src/common/constants/time.constants.ts)
+is a unit conversion; [SessionConstants.REMEMBER_ME_TTL_MS](../apps/backend/src/modules/auth/auth.constants.ts)
+is an authentication policy. Leave obvious literals inline. Read environment
+settings and secrets at startup.
 
 ## Middleware and errors
 
@@ -51,7 +71,10 @@ check live sessions. The router chooses where each policy applies and
 which routes share a rate limit.
 
 Throw [ApiError](../apps/backend/src/common/errors/api.error.ts) for expected
-failures with a public message and stable code. After the routers, `createApp()`
+failures with a public message and stable code. A missing or invalid session
+uses [UnauthorizedError](../apps/backend/src/common/errors/unauthorized.error.ts)
+(`401 UNAUTHORIZED`). Incorrect login credentials use `401 INVALID_CREDENTIALS`.
+After the routers, `createApp()`
 registers `notFound` and then the [global error handler](../apps/backend/src/common/middleware/error-handler.middleware.ts).
 The handler converts API errors, Zod failures and JSON parser errors to
 [Problem Details](api.md#api-03--errors) and hides unexpected error details.

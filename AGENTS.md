@@ -27,9 +27,21 @@ booking application.
 - Avoid unnecessary abstractions and overengineering.
 - Keep controllers thin.
 - Separate business logic from HTTP handling.
-- Use `<feature>.routes.ts` for route and middleware registration, `<feature>.controller.ts`
-  for request parsing and HTTP responses, and `<feature>.service.ts` for
-  business logic.
+- Use `<feature>.routes.ts` for route and middleware registration and
+  `<feature>.controller.ts` for request parsing and HTTP responses. Put all
+  backend services in `modules/<feature>/services/*.service.ts`.
+- Group related stateless functions into a PascalCase service object. Define
+  its public API explicitly at the bottom of the file and use `export default`.
+  Keep private helpers at module scope. Inject runtime dependencies through a
+  factory when needed, without storing them in module-level state.
+- Prefer named function declarations and meaningful intermediate variables
+  when they improve readability.
+- Put reusable backend constants in `apps/backend/src/common/constants/` and
+  feature-specific ones in `modules/<feature>/<feature>.constants.ts`. Group
+  related values into descriptive objects with `UPPER_SNAKE_CASE` properties
+  and `as const`. Include units where useful, for example `TimeConstants.DAY_MS`.
+  Extract meaningful magic numbers and repeated strings. Leave obvious values
+  inline and keep environment settings and secrets separate.
 - Name middleware files `*.middleware.ts`. Put reusable middleware in
   `apps/backend/src/common/middleware/` and feature-specific middleware in
   `apps/backend/src/modules/<feature>/middleware/`.
