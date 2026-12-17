@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-export { initAuthModels, type AuthModels, type UserProfile } from './auth.ts';
+export { initAuthModels, type AuthModels } from './auth.ts';
 
 export async function connectDatabase(uri: string) {
   const connection = mongoose.createConnection(uri, { serverSelectionTimeoutMS: 10_000 });

@@ -1,10 +1,12 @@
 import nodemailer from 'nodemailer';
-import type { UserProfile } from '@dentcore/database';
+import type { Language } from '@dentcore/contracts';
 
-export type SendVerification = (
-  recipient: Pick<UserProfile, 'email' | 'language'>,
-  token: string,
-) => Promise<void>;
+export interface VerificationRecipient {
+  email: string;
+  language: Language;
+}
+
+export type SendVerification = (recipient: VerificationRecipient, token: string) => Promise<void>;
 
 export function verificationMailer(origin: string, port: number): SendVerification {
   const mail = nodemailer.createTransport({

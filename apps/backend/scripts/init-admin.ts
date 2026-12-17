@@ -1,10 +1,10 @@
 import { databaseEnv } from '@dentcore/config';
+import { registerRequestSchema } from '@dentcore/contracts';
 import { connectDatabase, initAuthModels } from '@dentcore/database';
-import { registration } from '../src/modules/auth/schemas.ts';
-import { initializeAdmin } from '../src/modules/auth/service.ts';
+import { initializeAdmin } from '../src/modules/auth/auth.service.ts';
 import { ApiError } from '../src/errors.ts';
 
-const input = registration.safeParse({
+const input = registerRequestSchema.safeParse({
   firstName: process.env.ADMIN_FIRST_NAME,
   lastName: process.env.ADMIN_LAST_NAME,
   email: process.env.ADMIN_EMAIL,

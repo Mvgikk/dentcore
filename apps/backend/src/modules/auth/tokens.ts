@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { userRoleSchema } from '@dentcore/contracts';
 import { SignJWT, jwtVerify, errors } from 'jose';
 import { z } from 'zod';
 import { ApiError } from '../../errors.ts';
@@ -15,7 +16,7 @@ const objectId = z.string().regex(/^[0-9a-f]{24}$/);
 const claims = z.object({
   sub: objectId,
   sid: objectId,
-  role: z.enum(['patient', 'administrator']),
+  role: userRoleSchema,
 });
 export type Identity = z.infer<typeof claims>;
 const issuer = 'dentcore';

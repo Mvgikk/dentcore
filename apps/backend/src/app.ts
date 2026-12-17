@@ -1,8 +1,8 @@
 import type { ApiResponse, HealthResponseDto } from '@dentcore/contracts';
 import express from 'express';
 import { ApiError, errorHandler } from './errors.ts';
-import { authRouter } from './modules/auth/routes.ts';
-import type { AuthOptions } from './modules/auth/service.ts';
+import { authRouter } from './modules/auth/auth.routes.ts';
+import type { AuthOptions } from './modules/auth/auth.service.ts';
 
 export function createApp(auth?: AuthOptions) {
   const app = express();

@@ -1,4 +1,4 @@
-import { Schema, type Connection, type InferSchemaType } from 'mongoose';
+import { Schema, type Connection } from 'mongoose';
 
 const userSchema = new Schema(
   {
@@ -26,11 +26,6 @@ const sessionSchema = new Schema({
   rememberMe: { type: Boolean, required: true },
   device: { type: String, required: true },
 });
-
-export type UserProfile = Pick<
-  InferSchemaType<typeof userSchema>,
-  'firstName' | 'lastName' | 'email' | 'role' | 'language' | 'emailVerified'
->;
 
 export async function initAuthModels(connection: Connection) {
   const User = connection.model('User', userSchema);

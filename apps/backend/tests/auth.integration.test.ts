@@ -4,7 +4,7 @@ import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/
 import request from 'supertest';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
-import { initializeAdmin } from '../src/modules/auth/service.ts';
+import { initializeAdmin } from '../src/modules/auth/auth.service.ts';
 import { digest } from '../src/modules/auth/tokens.ts';
 
 const origin = 'http://localhost:5173';
@@ -77,7 +77,15 @@ it('rejects malformed, cross-origin and role-bearing submissions before registra
 
 it('allows unverified login and consumes exactly one verification, even concurrently', async () => {
   const input = patient('verification');
-  await post('register').send(input).expect(201);
+  const registration = await post('register')
+    .send({
+      firstName: ` ${input.firstName} `,
+      lastName: input.lastName,
+      email: ` ${input.email.toUpperCase()} `,
+      password: input.password,
+    })
+    .expect(201);
+  expect(registration.body).toEqual({ data: { emailVerified: false } });
   await post('register')
     .send({ ...input, email: input.email.toUpperCase() })
     .expect(409);
@@ -139,10 +147,9 @@ it('rotates once, preserves expiry, and immediately blocks refresh and sensitive
   const refresh = () => post('refresh').set('Cookie', cookie);
   const results = await Promise.all([refresh(), refresh()]);
   expect(results.map((result) => result.status).sort()).toEqual([200, 401]);
-  const rotated = results
-    .find((result) => result.status === 200)!
-    .get('Set-Cookie')![0]!
-    .split(';')[0]!;
+  const winner = results.find((result) => result.status === 200)!;
+  expect(winner.body).toEqual({ data: { accessToken: expect.any(String) } });
+  const rotated = winner.get('Set-Cookie')![0]!.split(';')[0]!;
   expect(rotated).not.toBe(cookie);
   await refresh().expect(401);
   expect((await models.Session.findById(original._id).orFail()).expiresAt).toEqual(

@@ -1,8 +1,15 @@
-import type { AuthModels, UserProfile } from '@dentcore/database';
+import type {
+  LoginRequestDto,
+  RegisterRequestDto,
+  UpdateLanguageRequestDto,
+  UserProfileResponseDto,
+  UserRole,
+  VerifyEmailRequestDto,
+} from '@dentcore/contracts';
+import type { AuthModels } from '@dentcore/database';
 import { ApiError } from '../../errors.ts';
-import type { SendVerification } from '../notifications/verification.ts';
+import type { SendVerification, VerificationRecipient } from '../notifications/verification.ts';
 import { hashPassword, matchesPassword } from './passwords.ts';
-import type { Login, Registration } from './schemas.ts';
 import { accessTokens, digest, newToken, unauthorized, type Identity } from './tokens.ts';
 
 const day = 24 * 60 * 60 * 1000;
@@ -12,15 +19,18 @@ function verificationFields(token: string) {
 }
 
 async function createUser(
-  { User }: AuthModels,
-  { password, ...profile }: Registration,
-  role: UserProfile['role'],
+  models: AuthModels,
+  input: RegisterRequestDto,
+  role: UserRole,
   token?: string,
 ) {
-  const passwordHash = await hashPassword(password);
+  const passwordHash = await hashPassword(input.password);
   try {
-    await User.create({
-      ...profile,
+    await models.User.create({
+      firstName: input.firstName,
+      lastName: input.lastName,
+      email: input.email,
+      language: input.language,
       role,
       passwordHash,
       emailVerified: role === 'administrator',
@@ -34,7 +44,7 @@ async function createUser(
   }
 }
 
-export function initializeAdmin(models: AuthModels, input: Registration) {
+export function initializeAdmin(models: AuthModels, input: RegisterRequestDto) {
   return createUser(models, input, 'administrator');
 }
 
@@ -45,11 +55,18 @@ export interface AuthOptions {
   origin: string;
 }
 
+// Internal result: only the access token belongs in the JSON response.
+export interface SessionCredentials {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: Date;
+}
+
 export function createAuthService({ models, key, sendVerification }: AuthOptions) {
   const { User, Session } = models;
   const tokens = accessTokens(key);
 
-  async function deliver(recipient: Pick<UserProfile, 'email' | 'language'>, token: string) {
+  async function deliver(recipient: VerificationRecipient, token: string) {
     try {
       await sendVerification(recipient, token);
     } catch {
@@ -64,16 +81,16 @@ export function createAuthService({ models, key, sendVerification }: AuthOptions
   }
 
   return {
-    async register(input: Registration) {
+    async register(input: RegisterRequestDto) {
       const token = newToken();
       await createUser(models, input, 'patient', token);
       await deliver({ email: input.email, language: input.language }, token);
     },
 
-    async verifyEmail(token: string) {
+    async verifyEmail(input: VerifyEmailRequestDto) {
       const result = await User.updateOne(
         {
-          verificationHash: digest(token),
+          verificationHash: digest(input.token),
           verificationExpiresAt: { $gt: new Date() },
           emailVerified: false,
           status: 'active',
@@ -97,29 +114,29 @@ export function createAuthService({ models, key, sendVerification }: AuthOptions
       if (user) await deliver({ email: user.email, language: user.language }, token);
     },
 
-    async login({ email, password, rememberMe }: Login, device: string) {
-      const user = await User.findOne({ email }).select('+passwordHash');
-      const valid = await matchesPassword(password, user?.passwordHash);
+    async login(input: LoginRequestDto, device: string): Promise<SessionCredentials> {
+      const user = await User.findOne({ email: input.email }).select('+passwordHash');
+      const valid = await matchesPassword(input.password, user?.passwordHash);
       if (!valid || !user || user.status !== 'active') {
         throw new ApiError(401, 'INVALID_CREDENTIALS', 'Incorrect email or password.');
       }
       const refreshToken = newToken();
       const now = new Date();
-      const expiresAt = new Date(now.getTime() + (rememberMe ? 30 : 1) * day);
+      const expiresAt = new Date(now.getTime() + (input.rememberMe ? 30 : 1) * day);
       const session = await Session.create({
         userId: user._id,
         refreshHash: digest(refreshToken),
         createdAt: now,
         lastRefreshedAt: now,
         expiresAt,
-        rememberMe,
+        rememberMe: input.rememberMe,
         device: device.slice(0, 256) || 'Unknown',
       });
       const accessToken = await tokens.sign({ sub: user.id, sid: session.id, role: user.role });
       return { accessToken, refreshToken, expiresAt };
     },
 
-    async refresh(previous: string) {
+    async refresh(previous: string): Promise<SessionCredentials> {
       const refreshToken = newToken();
       const now = new Date();
       // Only one caller can replace this hash. Rotation never extends the original expiry.
@@ -152,13 +169,24 @@ export function createAuthService({ models, key, sendVerification }: AuthOptions
       if (!active) throw unauthorized();
     },
 
-    async profile(id: string): Promise<UserProfile> {
-      const { firstName, lastName, email, language, emailVerified, role } = await activeUser(id);
-      return { firstName, lastName, email, language, emailVerified, role };
+    async profile(id: string): Promise<UserProfileResponseDto> {
+      const user = await activeUser(id);
+
+      return {
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        language: user.language,
+        emailVerified: user.emailVerified,
+        role: user.role,
+      };
     },
 
-    async setLanguage(id: string, language: UserProfile['language']) {
-      const result = await User.updateOne({ _id: id, status: 'active' }, { $set: { language } });
+    async setLanguage(id: string, input: UpdateLanguageRequestDto) {
+      const result = await User.updateOne(
+        { _id: id, status: 'active' },
+        { $set: { language: input.language } },
+      );
       if (!result.matchedCount) throw unauthorized();
     },
   };
