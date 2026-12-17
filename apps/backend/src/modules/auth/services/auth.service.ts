@@ -1,27 +1,24 @@
 import type {
   LoginRequestDto,
   RegisterRequestDto,
-  UpdateLanguageRequestDto,
-  UserProfileResponseDto,
-  UserRole,
   VerifyEmailRequestDto,
 } from '@dentcore/contracts';
 import type { AuthModels } from '@dentcore/database';
-import { DatabaseConstants } from '../../../common/constants/database.constants.ts';
 import { TimeConstants } from '../../../common/constants/time.constants.ts';
 import { ApiError } from '../../../common/errors/api.error.ts';
 import { UnauthorizedError } from '../../../common/errors/unauthorized.error.ts';
 import type { SendVerification, VerificationRecipient } from '../../notifications/verification.ts';
+import type { UsersServiceInstance } from '../../users/services/users.service.ts';
 import { AccountConstants } from '../../users/users.constants.ts';
 import { SessionConstants, TokenConstants } from '../auth.constants.ts';
 import PasswordService from './passwords.service.ts';
 import TokenService, { type Identity } from './tokens.service.ts';
 
 interface AuthOptions {
-  models: AuthModels;
+  users: UsersServiceInstance;
+  Session: AuthModels['Session'];
   key: Uint8Array;
   sendVerification: SendVerification;
-  origin: string;
 }
 
 // Internal result: only the access token belongs in the JSON response.
@@ -31,46 +28,28 @@ interface SessionCredentials {
   expiresAt: Date;
 }
 
-function verificationFields(token: string) {
+function prepareVerification(token: string) {
   const lifetimeMs = TokenConstants.VERIFICATION_TTL_HOURS * TimeConstants.HOUR_MS;
   return {
-    verificationHash: TokenService.digest(token),
-    verificationExpiresAt: new Date(Date.now() + lifetimeMs),
+    hash: TokenService.digest(token),
+    expiresAt: new Date(Date.now() + lifetimeMs),
   };
 }
 
-async function createUser(
-  models: AuthModels,
-  input: RegisterRequestDto,
-  role: UserRole,
-  token?: string,
-) {
+async function prepareAccount(input: RegisterRequestDto) {
   const passwordHash = await PasswordService.hash(input.password);
-  try {
-    await models.User.create({
-      firstName: input.firstName,
-      lastName: input.lastName,
-      email: input.email,
-      language: input.language,
-      role,
-      passwordHash,
-      emailVerified: role === AccountConstants.ADMIN_ROLE,
-      ...(token && verificationFields(token)),
-    });
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      'code' in error &&
-      error.code === DatabaseConstants.DUPLICATE_KEY_CODE
-    ) {
-      throw new ApiError(409, 'EMAIL_IN_USE', 'That email address is already registered.');
-    }
-    throw error;
-  }
+  return {
+    firstName: input.firstName,
+    lastName: input.lastName,
+    email: input.email,
+    language: input.language,
+    passwordHash,
+  };
 }
 
-function initializeAdmin(models: AuthModels, input: RegisterRequestDto) {
-  return createUser(models, input, AccountConstants.ADMIN_ROLE);
+async function initializeAdmin(users: UsersServiceInstance, input: RegisterRequestDto) {
+  const account = await prepareAccount(input);
+  await users.createUser({ ...account, role: AccountConstants.ADMIN_ROLE });
 }
 
 async function deliver(
@@ -85,55 +64,39 @@ async function deliver(
   }
 }
 
-async function activeUser(models: AuthModels, id: string) {
-  const user = await models.User.findOne({ _id: id, status: AccountConstants.ACTIVE_STATUS });
-  if (!user) throw new UnauthorizedError();
-  return user;
-}
-
-function create({ models, key, sendVerification }: AuthOptions) {
-  const { User, Session } = models;
+function create(options: AuthOptions) {
+  const { users, Session } = options;
 
   async function register(input: RegisterRequestDto) {
+    const account = await prepareAccount(input);
     const token = TokenService.generateOpaqueToken();
-    await createUser(models, input, AccountConstants.PATIENT_ROLE, token);
+    await users.createUser({
+      ...account,
+      role: AccountConstants.PATIENT_ROLE,
+      verification: prepareVerification(token),
+    });
     const recipient = { email: input.email, language: input.language };
-    await deliver(sendVerification, recipient, token);
+    await deliver(options.sendVerification, recipient, token);
   }
 
   async function verifyEmail(input: VerifyEmailRequestDto) {
-    const result = await User.updateOne(
-      {
-        verificationHash: TokenService.digest(input.token),
-        verificationExpiresAt: { $gt: new Date() },
-        emailVerified: false,
-        status: AccountConstants.ACTIVE_STATUS,
-      },
-      {
-        $set: { emailVerified: true },
-        $unset: { verificationHash: 1, verificationExpiresAt: 1 },
-      },
-    );
-    if (!result.matchedCount) {
+    const verified = await users.markEmailVerified(TokenService.digest(input.token));
+    if (!verified) {
       throw new ApiError(422, 'INVALID_LINK', 'The verification link is invalid or expired.');
     }
   }
 
   async function resend(userId: string) {
     const token = TokenService.generateOpaqueToken();
-    const user = await User.findOneAndUpdate(
-      { _id: userId, status: AccountConstants.ACTIVE_STATUS, emailVerified: false },
-      { $set: verificationFields(token) },
-    );
-    if (!user) return;
-    const recipient = { email: user.email, language: user.language };
-    await deliver(sendVerification, recipient, token);
+    const verification = prepareVerification(token);
+    const recipient = await users.replaceEmailVerification(userId, verification);
+    if (recipient) await deliver(options.sendVerification, recipient, token);
   }
 
   async function login(input: LoginRequestDto, device: string): Promise<SessionCredentials> {
-    const user = await User.findOne({ email: input.email }).select('+passwordHash');
+    const user = await users.findLoginCredentials(input.email);
     const passwordMatches = await PasswordService.matches(input.password, user?.passwordHash);
-    if (!passwordMatches || !user || user.status !== AccountConstants.ACTIVE_STATUS) {
+    if (!passwordMatches || !user) {
       throw new ApiError(401, 'INVALID_CREDENTIALS', 'Incorrect email or password.');
     }
     const refreshToken = TokenService.generateOpaqueToken();
@@ -143,7 +106,7 @@ function create({ models, key, sendVerification }: AuthOptions) {
       : SessionConstants.STANDARD_TTL_MS;
     const expiresAt = new Date(now.getTime() + lifetimeMs);
     const session = await Session.create({
-      userId: user._id,
+      userId: user.id,
       refreshHash: TokenService.digest(refreshToken),
       createdAt: now,
       lastRefreshedAt: now,
@@ -152,7 +115,7 @@ function create({ models, key, sendVerification }: AuthOptions) {
       device: device.slice(0, SessionConstants.MAX_DEVICE_LENGTH) || 'Unknown',
     });
     const identity = { sub: user.id, sid: session.id, role: user.role };
-    const accessToken = await TokenService.signAccessToken(identity, key);
+    const accessToken = await TokenService.signAccessToken(identity, options.key);
     return { accessToken, refreshToken, expiresAt };
   }
 
@@ -165,9 +128,10 @@ function create({ models, key, sendVerification }: AuthOptions) {
       { $set: { refreshHash: TokenService.digest(refreshToken), lastRefreshedAt: now } },
     );
     if (!session) throw new UnauthorizedError();
-    const user = await activeUser(models, session.userId.toString());
-    const identity = { sub: user.id, sid: session.id, role: user.role };
-    const accessToken = await TokenService.signAccessToken(identity, key);
+    const userId = session.userId.toString();
+    const user = await users.getActiveById(userId);
+    const identity = { sub: userId, sid: session.id, role: user.role };
+    const accessToken = await TokenService.signAccessToken(identity, options.key);
     return { accessToken, refreshToken, expiresAt: session.expiresAt };
   }
 
@@ -179,7 +143,7 @@ function create({ models, key, sendVerification }: AuthOptions) {
   }
 
   function verifyAccess(token: string) {
-    return TokenService.verifyAccessToken(token, key);
+    return TokenService.verifyAccessToken(token, options.key);
   }
 
   async function requireLiveSession(identity: Identity) {
@@ -192,27 +156,6 @@ function create({ models, key, sendVerification }: AuthOptions) {
     if (!active) throw new UnauthorizedError();
   }
 
-  async function profile(id: string): Promise<UserProfileResponseDto> {
-    const user = await activeUser(models, id);
-
-    return {
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-      language: user.language,
-      emailVerified: user.emailVerified,
-      role: user.role,
-    };
-  }
-
-  async function setLanguage(id: string, input: UpdateLanguageRequestDto) {
-    const result = await User.updateOne(
-      { _id: id, status: AccountConstants.ACTIVE_STATUS },
-      { $set: { language: input.language } },
-    );
-    if (!result.matchedCount) throw new UnauthorizedError();
-  }
-
   return {
     register,
     verifyEmail,
@@ -222,13 +165,11 @@ function create({ models, key, sendVerification }: AuthOptions) {
     logout,
     verifyAccess,
     requireLiveSession,
-    profile,
-    setLanguage,
   };
 }
 
 const AuthService = { create, initializeAdmin };
 
 export type AuthServiceInstance = ReturnType<typeof create>;
-export type { AuthOptions, SessionCredentials };
+export type { SessionCredentials };
 export default AuthService;

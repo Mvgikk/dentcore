@@ -1,12 +1,22 @@
 import type { ApiResponse, HealthResponseDto } from '@dentcore/contracts';
+import type { AuthModels } from '@dentcore/database';
 import express from 'express';
 import { HttpConstants } from './common/constants/http.constants.ts';
 import { errorHandler } from './common/middleware/error-handler.middleware.ts';
 import { notFound } from './common/middleware/not-found.middleware.ts';
 import { authRouter } from './modules/auth/auth.routes.ts';
-import type { AuthOptions } from './modules/auth/services/auth.service.ts';
+import AuthService from './modules/auth/services/auth.service.ts';
+import type { SendVerification } from './modules/notifications/verification.ts';
+import UsersService from './modules/users/services/users.service.ts';
 
-export function createApp(auth?: AuthOptions) {
+interface AppOptions {
+  models: AuthModels;
+  key: Uint8Array;
+  sendVerification: SendVerification;
+  origin: string;
+}
+
+export function createApp(options?: AppOptions) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -15,9 +25,16 @@ export function createApp(auth?: AuthOptions) {
     response.json(body);
   });
 
-  if (auth) {
+  if (options) {
+    const users = UsersService.create(options.models.User);
+    const auth = AuthService.create({
+      users,
+      Session: options.models.Session,
+      key: options.key,
+      sendVerification: options.sendVerification,
+    });
     const parseJson = express.json({ limit: HttpConstants.JSON_BODY_LIMIT });
-    app.use(HttpConstants.API_PREFIX, parseJson, authRouter(auth));
+    app.use(HttpConstants.API_PREFIX, parseJson, authRouter(auth, users, options.origin));
   }
 
   app.use(notFound);

@@ -134,10 +134,11 @@ it('allows unverified login and consumes exactly one verification, even concurre
   expect((await profile()).body.data.emailVerified).toBe(true);
 });
 
-it('keeps credentials out of user lookups', async () => {
+it('keeps credentials out of user lookups and restricts profile changes to active users', async () => {
   const users = UsersService.create(models.User);
   const input = patient('preferences');
   await post('register').send(input).expect(201);
+  const { bearer } = await login(input);
 
   const user = await users.findByEmail(input.email);
   expect(user).toMatchObject({ email: input.email, language: 'pl' });
@@ -147,6 +148,23 @@ it('keeps credentials out of user lookups', async () => {
     expect(account).not.toHaveProperty('verificationHash');
     expect(account).not.toHaveProperty('verificationExpiresAt');
   }
+
+  const update = (language: string) =>
+    request(app)
+      .patch('/api/v1/auth/me')
+      .set('Origin', origin)
+      .set('Authorization', bearer)
+      .send({ language });
+  const profile = () => request(app).get('/api/v1/auth/me').set('Authorization', bearer);
+
+  await update('invalid').expect(422);
+  await update('en').expect(204);
+  expect((await profile().expect(200)).body.data.language).toBe('en');
+
+  await models.User.updateOne({ _id: id }, { status: 'inactive' });
+  await profile().expect(401);
+  await update('pl').expect(401);
+  expect((await users.findById(id))?.language).toBe('en');
 });
 
 it('replaces expired links, and rejects inactive users on login and refresh', async () => {
@@ -204,18 +222,19 @@ it('rotates once, preserves expiry, and immediately blocks refresh and sensitive
 });
 
 it('gates administrator access by role and live session and never promotes existing patients', async () => {
+  const users = UsersService.create(models.User);
   const access = (token: string) =>
     request(app).get('/api/v1/admin/access').set('Authorization', token);
   const input = patient('ordinary');
   await post('register').send(input).expect(201);
-  await expect(AuthService.initializeAdmin(models, input)).rejects.toMatchObject({
+  await expect(AuthService.initializeAdmin(users, input)).rejects.toMatchObject({
     code: 'EMAIL_IN_USE',
   });
   const invalidToken = await access('Bearer invalid').expect(401);
   expect(invalidToken.body.code).toBe('UNAUTHORIZED');
   await access((await login(input)).bearer).expect(403);
   const admin = patient('administrator');
-  await AuthService.initializeAdmin(models, admin);
+  await AuthService.initializeAdmin(users, admin);
   const { bearer, cookie } = await login(admin);
   await access(bearer).expect(204);
   const session = await models.Session.findOne({

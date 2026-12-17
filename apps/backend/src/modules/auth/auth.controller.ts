@@ -1,12 +1,10 @@
 import {
   loginRequestSchema,
   registerRequestSchema,
-  updateLanguageRequestSchema,
   verifyEmailRequestSchema,
   type AccessTokenResponseDto,
   type ApiResponse,
   type RegisterResponseDto,
-  type UserProfileResponseDto,
 } from '@dentcore/contracts';
 import { parseCookie } from 'cookie';
 import type { Request, Response } from 'express';
@@ -61,17 +59,6 @@ export function createAuthController(auth: AuthServiceInstance) {
       const token = refreshCookie(req);
       if (token) await auth.logout(token);
       res.clearCookie(SessionConstants.COOKIE_NAME, SessionConstants.COOKIE_OPTIONS);
-      res.sendStatus(204);
-    },
-
-    async profile(_req: Request, res: Response<ApiResponse<UserProfileResponseDto>>) {
-      const profile = await auth.profile(res.locals.identity.sub);
-      res.json({ data: profile });
-    },
-
-    async setLanguage(req: Request, res: Response) {
-      const input = updateLanguageRequestSchema.parse(req.body);
-      await auth.setLanguage(res.locals.identity.sub, input);
       res.sendStatus(204);
     },
 
