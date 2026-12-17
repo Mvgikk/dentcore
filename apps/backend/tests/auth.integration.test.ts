@@ -75,7 +75,12 @@ it('rejects malformed, cross-origin and role-bearing submissions before registra
   await post('register')
     .send({ ...input, password: 'short' })
     .expect(422);
-  await request(app).post('/api/v1/auth/refresh').expect(403);
+  const missingOrigin = await request(app)
+    .post('/api/v1/auth/refresh')
+    .expect(403)
+    .expect('Cache-Control', 'no-store')
+    .expect('Content-Type', /problem\+json/);
+  expect(missingOrigin.body.code).toBe('INVALID_ORIGIN');
   await post('login').set('Origin', 'https://other.example.test').send(input).expect(403);
   expect(await models.User.countDocuments({ email: input.email })).toBe(0);
 });

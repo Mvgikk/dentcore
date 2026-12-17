@@ -1,6 +1,8 @@
 import { Router, type RequestHandler } from 'express';
-import { rateLimit } from 'express-rate-limit';
 import { ApiError } from '../../common/errors/api.error.ts';
+import { noStore } from '../../common/middleware/no-store.middleware.ts';
+import { throttle } from '../../common/middleware/rate-limit.middleware.ts';
+import { requireOrigin } from '../../common/middleware/require-origin.middleware.ts';
 import { createAuthController } from './auth.controller.ts';
 import { createAuthService, type AuthOptions, type AuthService } from './auth.service.ts';
 import { unauthorized, type Identity } from './tokens.ts';
@@ -22,17 +24,6 @@ export function authorize(
   };
 }
 
-function throttle(limit: number) {
-  return rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    handler: (_req, _res, next) =>
-      next(new ApiError(429, 'RATE_LIMITED', 'Too many requests. Try again later.')),
-  });
-}
-
 export function authRouter(options: AuthOptions) {
   const auth = createAuthService(options);
   const controller = createAuthController(auth);
@@ -40,16 +31,8 @@ export function authRouter(options: AuthOptions) {
   const live = authorize(auth, { live: true });
   const mailLimit = throttle(10);
 
-  router.use((_req, res, next) => {
-    res.set('Cache-Control', 'no-store');
-    next();
-  });
-  router.use('/auth', (req, _res, next) => {
-    if (req.method !== 'GET' && req.get('Origin') !== options.origin) {
-      throw new ApiError(403, 'INVALID_ORIGIN', 'Expected the DentCore frontend origin.');
-    }
-    next();
-  });
+  router.use(noStore);
+  router.use('/auth', requireOrigin(options.origin));
 
   router.post('/auth/register', mailLimit, controller.register);
   router.post('/auth/verify-email', throttle(30), controller.verifyEmail);
