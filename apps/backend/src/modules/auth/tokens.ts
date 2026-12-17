@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { userRoleSchema } from '@dentcore/contracts';
 import { SignJWT, jwtVerify, errors } from 'jose';
 import { z } from 'zod';
-import { ApiError } from '../../common/errors/api.error.ts';
+import { UnauthorizedError } from '../../common/errors/unauthorized.error.ts';
 
 export function newToken() {
   return randomBytes(32).toString('base64url');
@@ -21,10 +21,6 @@ const claims = z.object({
 export type Identity = z.infer<typeof claims>;
 const issuer = 'dentcore';
 const audience = 'dentcore-api';
-
-export function unauthorized() {
-  return new ApiError(401, 'UNAUTHORIZED', 'A valid session is required.');
-}
 
 export function accessTokens(key: Uint8Array) {
   return {
@@ -48,10 +44,10 @@ export function accessTokens(key: Uint8Array) {
           maxTokenAge: '15m',
         });
         const result = claims.safeParse(payload);
-        if (!result.success) throw unauthorized();
+        if (!result.success) throw new UnauthorizedError();
         return result.data;
       } catch (error) {
-        if (error instanceof errors.JOSEError) throw unauthorized();
+        if (error instanceof errors.JOSEError) throw new UnauthorizedError();
         throw error;
       }
     },

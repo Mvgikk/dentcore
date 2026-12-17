@@ -1,7 +1,8 @@
 import type { RequestHandler } from 'express';
 import { ApiError } from '../../../common/errors/api.error.ts';
+import { UnauthorizedError } from '../../../common/errors/unauthorized.error.ts';
 import type { AuthService } from '../auth.service.ts';
-import { unauthorized, type Identity } from '../tokens.ts';
+import type { Identity } from '../tokens.ts';
 
 export function authorize(
   auth: AuthService,
@@ -9,7 +10,7 @@ export function authorize(
 ): RequestHandler {
   return async (req, res, next) => {
     const bearer = /^Bearer ([^\s]+)$/i.exec(req.get('Authorization') ?? '');
-    if (!bearer?.[1]) throw unauthorized();
+    if (!bearer?.[1]) throw new UnauthorizedError();
     const identity = await auth.verifyAccess(bearer[1]);
     if (permissions.role && identity.role !== permissions.role) {
       throw new ApiError(403, 'FORBIDDEN', 'Insufficient permissions.');

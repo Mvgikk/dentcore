@@ -105,7 +105,10 @@ it('allows unverified login and consumes exactly one verification, even concurre
   );
   expect(stored?.verificationHash).toBe(digest(token));
   expect(stored?.passwordHash).not.toContain(input.password);
-  await post('login').send({ email: input.email, password: 'incorrect' }).expect(401);
+  const failedLogin = await post('login')
+    .send({ email: input.email, password: 'incorrect' })
+    .expect(401);
+  expect(failedLogin.body.code).toBe('INVALID_CREDENTIALS');
   const { bearer } = await login(input);
   const profile = () =>
     request(app).get('/api/v1/auth/me').set('Authorization', bearer).expect(200);
@@ -183,7 +186,8 @@ it('gates administrator access by role and live session and never promotes exist
   const input = patient('ordinary');
   await post('register').send(input).expect(201);
   await expect(initializeAdmin(models, input)).rejects.toMatchObject({ code: 'EMAIL_IN_USE' });
-  await access('Bearer invalid').expect(401);
+  const invalidToken = await access('Bearer invalid').expect(401);
+  expect(invalidToken.body.code).toBe('UNAUTHORIZED');
   await access((await login(input)).bearer).expect(403);
   const admin = patient('administrator');
   await initializeAdmin(models, admin);

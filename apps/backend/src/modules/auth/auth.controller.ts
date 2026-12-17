@@ -10,8 +10,8 @@ import {
 } from '@dentcore/contracts';
 import { parseCookie } from 'cookie';
 import type { Request, Response } from 'express';
+import { UnauthorizedError } from '../../common/errors/unauthorized.error.ts';
 import type { AuthService, SessionCredentials } from './auth.service.ts';
-import { unauthorized } from './tokens.ts';
 
 const cookieName = '__Host-dentcore';
 const cookieOptions = { secure: true, httpOnly: true, sameSite: 'strict', path: '/' } as const;
@@ -52,7 +52,7 @@ export function createAuthController(auth: AuthService) {
 
     async refresh(req: Request, res: Response) {
       const token = refreshCookie(req);
-      if (!token) throw unauthorized();
+      if (!token) throw new UnauthorizedError();
       const session = await auth.refresh(token);
       issue(res, session);
     },

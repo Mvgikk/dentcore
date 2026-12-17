@@ -8,9 +8,10 @@ import type {
 } from '@dentcore/contracts';
 import type { AuthModels } from '@dentcore/database';
 import { ApiError } from '../../common/errors/api.error.ts';
+import { UnauthorizedError } from '../../common/errors/unauthorized.error.ts';
 import type { SendVerification, VerificationRecipient } from '../notifications/verification.ts';
 import { hashPassword, matchesPassword } from './passwords.ts';
-import { accessTokens, digest, newToken, unauthorized, type Identity } from './tokens.ts';
+import { accessTokens, digest, newToken, type Identity } from './tokens.ts';
 
 const day = 24 * 60 * 60 * 1000;
 
@@ -76,7 +77,7 @@ export function createAuthService({ models, key, sendVerification }: AuthOptions
 
   async function activeUser(id: string) {
     const user = await User.findOne({ _id: id, status: 'active' });
-    if (!user) throw unauthorized();
+    if (!user) throw new UnauthorizedError();
     return user;
   }
 
@@ -144,7 +145,7 @@ export function createAuthService({ models, key, sendVerification }: AuthOptions
         { refreshHash: digest(previous), revokedAt: null, expiresAt: { $gt: now } },
         { $set: { refreshHash: digest(refreshToken), lastRefreshedAt: now } },
       );
-      if (!session) throw unauthorized();
+      if (!session) throw new UnauthorizedError();
       const user = await activeUser(session.userId.toString());
       const accessToken = await tokens.sign({ sub: user.id, sid: session.id, role: user.role });
       return { accessToken, refreshToken, expiresAt: session.expiresAt };
@@ -166,7 +167,7 @@ export function createAuthService({ models, key, sendVerification }: AuthOptions
         revokedAt: null,
         expiresAt: { $gt: new Date() },
       });
-      if (!active) throw unauthorized();
+      if (!active) throw new UnauthorizedError();
     },
 
     async profile(id: string): Promise<UserProfileResponseDto> {
@@ -187,7 +188,7 @@ export function createAuthService({ models, key, sendVerification }: AuthOptions
         { _id: id, status: 'active' },
         { $set: { language: input.language } },
       );
-      if (!result.matchedCount) throw unauthorized();
+      if (!result.matchedCount) throw new UnauthorizedError();
     },
   };
 }
