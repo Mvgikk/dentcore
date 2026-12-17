@@ -11,21 +11,21 @@ import {
 import { parseCookie } from 'cookie';
 import type { Request, Response } from 'express';
 import { UnauthorizedError } from '../../common/errors/unauthorized.error.ts';
-import type { AuthService, SessionCredentials } from './auth.service.ts';
-
-const cookieName = '__Host-dentcore';
-const cookieOptions = { secure: true, httpOnly: true, sameSite: 'strict', path: '/' } as const;
+import { SessionConstants } from './auth.constants.ts';
+import type { AuthServiceInstance, SessionCredentials } from './services/auth.service.ts';
 
 function refreshCookie(req: Request) {
-  return parseCookie(req.headers.cookie ?? '')[cookieName];
+  const cookies = parseCookie(req.headers.cookie ?? '');
+  return cookies[SessionConstants.COOKIE_NAME];
 }
 
 function issue(res: Response<ApiResponse<AccessTokenResponseDto>>, session: SessionCredentials) {
-  res.cookie(cookieName, session.refreshToken, { ...cookieOptions, expires: session.expiresAt });
+  const options = { ...SessionConstants.COOKIE_OPTIONS, expires: session.expiresAt };
+  res.cookie(SessionConstants.COOKIE_NAME, session.refreshToken, options);
   res.json({ data: { accessToken: session.accessToken } });
 }
 
-export function createAuthController(auth: AuthService) {
+export function createAuthController(auth: AuthServiceInstance) {
   return {
     async register(req: Request, res: Response<ApiResponse<RegisterResponseDto>>) {
       const input = registerRequestSchema.parse(req.body);
@@ -60,7 +60,8 @@ export function createAuthController(auth: AuthService) {
     async logout(req: Request, res: Response) {
       const token = refreshCookie(req);
       if (token) await auth.logout(token);
-      res.clearCookie(cookieName, cookieOptions).sendStatus(204);
+      res.clearCookie(SessionConstants.COOKIE_NAME, SessionConstants.COOKIE_OPTIONS);
+      res.sendStatus(204);
     },
 
     async profile(_req: Request, res: Response<ApiResponse<UserProfileResponseDto>>) {

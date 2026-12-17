@@ -1,3 +1,11 @@
+import { TimeConstants } from '../../common/constants/time.constants.ts';
+
+export const AccountConstants = {
+  ACTIVE_STATUS: 'active',
+  PATIENT_ROLE: 'patient',
+  ADMIN_ROLE: 'administrator',
+} as const;
+
 export const PasswordConstants = {
   HASH_VERSION: 'scrypt-v1',
   ENCODING: 'hex',
@@ -17,4 +25,19 @@ export const TokenConstants = {
   ACCESS_TOKEN_TTL: '15m',
   OPAQUE_TOKEN_BYTES: 32,
   DIGEST_ALGORITHM: 'sha256',
+} as const;
+
+export const SessionConstants = {
+  STANDARD_TTL_MS: TimeConstants.DAY_MS,
+  REMEMBER_ME_TTL_MS: 30 * TimeConstants.DAY_MS,
+  MAX_DEVICE_LENGTH: 256,
+  COOKIE_NAME: '__Host-dentcore',
+  COOKIE_OPTIONS: { secure: true, httpOnly: true, sameSite: 'strict', path: '/' },
+} as const;
+
+export const AuthRateLimitConstants = {
+  VERIFICATION_EMAILS: 10,
+  VERIFY_EMAIL: 30,
+  LOGIN: 20,
+  REFRESH: 120,
 } as const;

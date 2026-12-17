@@ -2,7 +2,7 @@ import { databaseEnv } from '@dentcore/config';
 import { registerRequestSchema } from '@dentcore/contracts';
 import { connectDatabase, initAuthModels } from '@dentcore/database';
 import { ApiError } from '../src/common/errors/api.error.ts';
-import { initializeAdmin } from '../src/modules/auth/auth.service.ts';
+import AuthService from '../src/modules/auth/services/auth.service.ts';
 
 const input = registerRequestSchema.safeParse({
   firstName: process.env.ADMIN_FIRST_NAME,
@@ -18,7 +18,8 @@ if (!input.success) {
 } else {
   const db = await connectDatabase(databaseEnv.parse(process.env).MONGODB_URI);
   try {
-    await initializeAdmin(await initAuthModels(db), input.data);
+    const models = await initAuthModels(db);
+    await AuthService.initializeAdmin(models, input.data);
     console.info('Administrator created.');
   } catch (error) {
     console.error(error instanceof ApiError ? error.message : 'Administrator creation failed.');

@@ -4,7 +4,8 @@ import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/
 import request from 'supertest';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
-import { initializeAdmin } from '../src/modules/auth/auth.service.ts';
+import { TimeConstants } from '../src/common/constants/time.constants.ts';
+import AuthService from '../src/modules/auth/services/auth.service.ts';
 import TokenService from '../src/modules/auth/services/tokens.service.ts';
 
 const origin = 'http://localhost:5173';
@@ -152,7 +153,9 @@ it('rotates once, preserves expiry, and immediately blocks refresh and sensitive
   const original = await models.Session.findOne({
     refreshHash: TokenService.digest(cookie.split('=')[1]!),
   }).orFail();
-  expect(original.expiresAt.getTime() - original.createdAt.getTime()).toBe(30 * 86_400_000);
+  expect(original.expiresAt.getTime() - original.createdAt.getTime()).toBe(
+    30 * TimeConstants.DAY_MS,
+  );
   await post('logout')
     .set('Cookie', cookie)
     .set('Origin', 'https://other.example.test')
@@ -185,18 +188,20 @@ it('gates administrator access by role and live session and never promotes exist
     request(app).get('/api/v1/admin/access').set('Authorization', token);
   const input = patient('ordinary');
   await post('register').send(input).expect(201);
-  await expect(initializeAdmin(models, input)).rejects.toMatchObject({ code: 'EMAIL_IN_USE' });
+  await expect(AuthService.initializeAdmin(models, input)).rejects.toMatchObject({
+    code: 'EMAIL_IN_USE',
+  });
   const invalidToken = await access('Bearer invalid').expect(401);
   expect(invalidToken.body.code).toBe('UNAUTHORIZED');
   await access((await login(input)).bearer).expect(403);
   const admin = patient('administrator');
-  await initializeAdmin(models, admin);
+  await AuthService.initializeAdmin(models, admin);
   const { bearer, cookie } = await login(admin);
   await access(bearer).expect(204);
   const session = await models.Session.findOne({
     refreshHash: TokenService.digest(cookie.split('=')[1]!),
   }).orFail();
-  expect(session.expiresAt.getTime() - session.createdAt.getTime()).toBe(86_400_000);
+  expect(session.expiresAt.getTime() - session.createdAt.getTime()).toBe(TimeConstants.DAY_MS);
   await models.Session.updateOne({ _id: session._id }, { expiresAt: new Date(0) });
   await access(bearer).expect(401);
   await post('refresh').set('Cookie', cookie).expect(401);

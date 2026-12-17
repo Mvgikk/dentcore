@@ -4,7 +4,7 @@ import { HttpConstants } from './common/constants/http.constants.ts';
 import { errorHandler } from './common/middleware/error-handler.middleware.ts';
 import { notFound } from './common/middleware/not-found.middleware.ts';
 import { authRouter } from './modules/auth/auth.routes.ts';
-import type { AuthOptions } from './modules/auth/auth.service.ts';
+import type { AuthOptions } from './modules/auth/services/auth.service.ts';
 
 export function createApp(auth?: AuthOptions) {
   const app = express();
