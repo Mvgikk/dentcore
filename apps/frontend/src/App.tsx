@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, Route, Routes } from 'react-router';
 import clinic from './assets/clinic.svg';
-import { Account, Problem, VerifyEmail } from './features/auth/Account';
+import { Account, Problem } from './features/auth/Account';
 import { useProfile } from './features/auth/profile';
 import { api, queryClient, profileKey } from './lib/api';
 import styles from './App.module.scss';
@@ -15,6 +15,9 @@ const LoginForm = lazy(async () => ({
 }));
 const RegisterForm = lazy(async () => ({
   default: (await import('./features/auth/Forms')).RegisterForm,
+}));
+const VerifyEmail = lazy(async () => ({
+  default: (await import('./features/auth/VerifyEmail')).VerifyEmail,
 }));
 
 export function App() {

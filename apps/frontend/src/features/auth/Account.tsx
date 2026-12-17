@@ -1,9 +1,8 @@
 import type { UserProfileResponseDto } from '@dentcore/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { BadgeCheck, LogOut, MailCheck, ShieldCheck, UserRound } from 'lucide-react';
+import { BadgeCheck, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate } from 'react-router';
-import { api, errorKey, logout, profileKey, publicApi, queryClient } from '../../lib/api';
+import { api, errorKey, logout } from '../../lib/api';
 import styles from '../../App.module.scss';
 
 export function Problem({ error }: { error: unknown }) {
@@ -12,47 +11,6 @@ export function Problem({ error }: { error: unknown }) {
     <p role="alert" className={styles.error}>
       {t([`errors.${errorKey(error)}`, 'errors.FAILED'])}
     </p>
-  );
-}
-
-export function VerifyEmail({ signedIn }: { signedIn: boolean }) {
-  const { t } = useTranslation();
-  const { hash } = useLocation();
-  const navigate = useNavigate();
-  const verify = useMutation({
-    mutationFn: async () => {
-      await publicApi.post('/auth/verify-email', { token: hash.slice(1) });
-      if (signedIn) await queryClient.invalidateQueries({ queryKey: profileKey });
-      void navigate('/verify-email', { replace: true });
-    },
-  });
-  return (
-    <>
-      <MailCheck className={styles.badge} aria-hidden />
-      <h1>{t(verify.isSuccess ? 'verified' : 'verify')}</h1>
-      {verify.isSuccess ? (
-        <p>{t('verifiedHint')}</p>
-      ) : !/^#[\w-]{43}$/.test(hash) ? (
-        <p role="alert" className={styles.error}>
-          {t('errors.INVALID_LINK')}
-        </p>
-      ) : (
-        <>
-          <p>{t('verifyHint')}</p>
-          {verify.isError && <Problem error={verify.error} />}
-          <button
-            className={styles.primary}
-            disabled={verify.isPending}
-            onClick={() => verify.mutate()}
-          >
-            {t('verify')}
-          </button>
-        </>
-      )}
-      <p>
-        <Link to="/">{t(signedIn ? 'back' : 'signIn')}</Link>
-      </p>
-    </>
   );
 }
 
