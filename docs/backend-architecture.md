@@ -14,6 +14,7 @@ The following decisions describe the planned structure.
 | BE-04 | Mount the [REST API](api.md) under `/api/v1`. | Give clients an explicit version for the first API contract. |
 | BE-05 | Use `treatments` for the catalogue of dental services. | Distinguish a bookable treatment from an application service that coordinates a use case. |
 | BE-06 | Share HTTP contracts through `@dentcore/contracts`. | The API and frontend agree on request validation and public response shapes independently of database models. |
+| BE-07 | Use [awaited application events](decisions/003-awaited-application-events.md) for verification requests. | Keep delivery outside auth while allowing SMTP failure to reach the HTTP request. |
 
 ## Module boundaries
 
@@ -46,7 +47,7 @@ Use feature-prefixed files in each backend module:
 then injects that instance and the `Session` model into `AuthService.create()`.
 Dependencies run from `auth` to `users`. The users module never imports auth.
 
-Auth hashes passwords, issues verification tokens and coordinates delivery.
+Auth hashes passwords, issues verification tokens and publishes verification requests.
 Users persists the hashes and performs conditional updates, so two requests
 cannot consume the same verification link. Only `findLoginCredentials()`
 selects the password hash. `profile()` explicitly maps public fields.
@@ -59,6 +60,24 @@ auth policies without importing auth. Both methods require a valid access
 token and an active user. Changing preferences also requires a live session
 and the configured frontend origin.
 
+### Notifications and application events
+
+After a successful account write, auth awaits `EmailVerificationRequested`.
+[createApp()](../apps/backend/src/app.ts) registers the
+[verification listener](../apps/backend/src/modules/notifications/listeners/email-verification-requested.listener.ts)
+once per application. Only that listener knows the verification URL and how
+delivery failure maps to `503 MAIL_UNAVAILABLE`. It renders a localized
+template and calls [EmailService](../apps/backend/src/modules/notifications/services/email.service.ts),
+which owns the Nodemailer transport. `server.ts` validates SMTP settings
+before constructing the service.
+
+Keep event types with their publisher. Extend `ApplicationEvents` with
+additional feature maps when needed. For a new email type, add a directory
+under `modules/notifications/templates/` with typed parameters, one renderer
+per language and a `Record<Language, Renderer>` mapping. Templates return
+subject and plain text, with optional HTML. Keep sensitive payloads out of
+logs and shared HTTP contracts.
+
 ## Services and constants
 
 Define service operations as named functions and keep private helpers at
@@ -68,7 +87,7 @@ of each service file and export it as the default. For example,
 exposes `hash` and `matches` while keeping `derive` private.
 [AuthService.create()](../apps/backend/src/modules/auth/services/auth.service.ts)
 binds dependencies per app instance so a test can supply its own users
-service, session model, signing key and verification sender.
+service, session model, signing key and event publisher.
 
 Put reusable values in `common/constants/` and feature policies in
 `modules/<feature>/<feature>.constants.ts`. Use descriptive `as const` objects

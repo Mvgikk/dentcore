@@ -54,7 +54,7 @@ React forms and Axios  →  @dentcore/contracts  ←  Auth controller and servic
 | [`packages/database/src/auth.ts`](../../packages/database/src/auth.ts) | Modified | Removes the model-derived `UserProfile` type. Storage fields and indexes remain the database package's responsibility. |
 | [`packages/database/src/index.ts`](../../packages/database/src/index.ts) | Modified | Stops exporting the obsolete profile type. |
 | [`apps/backend/src/modules/auth/services/tokens.service.ts`](../../apps/backend/src/modules/auth/services/tokens.service.ts) | Modified, later renamed | Reuses `userRoleSchema` while keeping JWT claims and signing logic private. |
-| [`apps/backend/src/modules/notifications/verification.ts`](../../apps/backend/src/modules/notifications/verification.ts) | Modified | Defines a local `VerificationRecipient` with email and shared `Language`, avoiding a dependency on a database profile. |
+| `apps/backend/src/modules/notifications/verification.ts` | Modified, later deleted | Separated the recipient from the database profile. The [verification event](#email-notifications-follow-up) now carries the email and language. |
 | [`apps/backend/src/modules/auth/services/auth.service.ts`](../../apps/backend/src/modules/auth/services/auth.service.ts) | Renamed from `apps/backend/src/modules/auth/service.ts`, modified | Consumes parsed DTOs. Login and refresh return internal `SessionCredentials`. Account persistence and profile mapping now live in the [users module](#users-module-follow-up). |
 | [`apps/backend/src/modules/auth/auth.controller.ts`](../../apps/backend/src/modules/auth/auth.controller.ts) | Created | `createAuthController(auth)` receives the service and returns named handlers. They parse JSON with the shared schemas and send responses. `issue()` separates the refresh cookie from the public token response. |
 | [`apps/backend/src/modules/auth/auth.routes.ts`](../../apps/backend/src/modules/auth/auth.routes.ts) | Renamed from `apps/backend/src/modules/auth/routes.ts`, modified | `authRouter()` wires the service into middleware and the controller. Each route lists the checks that run before its handler. |
@@ -146,7 +146,7 @@ both use the same private `derive()` function.
 | [`apps/backend/src/common/constants/time.constants.ts`](../../apps/backend/src/common/constants/time.constants.ts) | Created | Defines millisecond conversions independently of any session or token lifetime. |
 | [`apps/backend/src/common/constants/http.constants.ts`](../../apps/backend/src/common/constants/http.constants.ts), [`apps/backend/src/common/constants/database.constants.ts`](../../apps/backend/src/common/constants/database.constants.ts) | Created | Name the API prefix, request limit, rate-limit window and MongoDB duplicate-key code. |
 | [`apps/backend/src/modules/auth/auth.constants.ts`](../../apps/backend/src/modules/auth/auth.constants.ts) | Created | Groups password, token, session and request-limit policies. The access token lifetime is shared by signing and verification. |
-| [`apps/backend/src/modules/notifications/notifications.constants.ts`](../../apps/backend/src/modules/notifications/notifications.constants.ts), [`apps/backend/src/modules/notifications/verification.ts`](../../apps/backend/src/modules/notifications/verification.ts) | Created constants, modified mailer | SMTP timeouts belong to notifications. Auth supplies the link lifetime to the mailer so the text and database expiry agree. |
+| [`apps/backend/src/modules/notifications/notifications.constants.ts`](../../apps/backend/src/modules/notifications/notifications.constants.ts), `apps/backend/src/modules/notifications/verification.ts` | Created constants, modified mailer (later deleted) | SMTP timeouts belong to notifications. Auth supplies the link lifetime so the text and database expiry agree. |
 | [`apps/backend/src/modules/auth/services/passwords.service.ts`](../../apps/backend/src/modules/auth/services/passwords.service.ts), [`apps/backend/src/modules/auth/services/tokens.service.ts`](../../apps/backend/src/modules/auth/services/tokens.service.ts) | Moved and modified | `PasswordService` and `TokenService` group stateless functions. The caller supplies the signing key for each JWT operation. |
 | [`apps/backend/src/modules/auth/services/auth.service.ts`](../../apps/backend/src/modules/auth/services/auth.service.ts) | Moved from `apps/backend/src/modules/auth/auth.service.ts`, modified | `AuthService.create()` binds per-app dependencies. The returned object lists the operations available to the controller and middleware. |
 | [`apps/backend/src/server.ts`](../../apps/backend/src/server.ts), [`apps/backend/src/app.ts`](../../apps/backend/src/app.ts), [`apps/backend/src/common/middleware/rate-limit.middleware.ts`](../../apps/backend/src/common/middleware/rate-limit.middleware.ts) | Modified | Apply shared HTTP settings. The server still reads environment values and builds the runtime signing key. |
@@ -215,6 +215,69 @@ check with in-memory models verified both new paths, the old paths' `404`
 responses, origin and session checks, and cache headers. A Chrome check
 with a mocked API confirmed the profile read, language update and refetch.
 
+## Email notifications follow-up
+
+### A. Define the event boundary
+
+| File | Change | Review focus |
+| --- | --- | --- |
+| [`docs/decisions/003-awaited-application-events.md`](../decisions/003-awaited-application-events.md) | Created | Explains why the API waits for one required listener and what happens if delivery fails after the database write. |
+| [`apps/backend/src/common/events/async-event-bus.ts`](../../apps/backend/src/common/events/async-event-bus.ts) | Created | `AsyncEventBus.create()` captures a typed listener map. `emit()` awaits the selected listener and propagates failures. |
+| [`apps/backend/src/modules/auth/events/email-verification-requested.event.ts`](../../apps/backend/src/modules/auth/events/email-verification-requested.event.ts) | Created | Defines `AuthEvents` and the read-only payload: email, language, token and lifetime. Keep this sensitive contract inside the API. |
+| [`apps/backend/src/events/application.events.ts`](../../apps/backend/src/events/application.events.ts) | Created | Collects feature event types for registration at startup. Auth only needs its own map. |
+
+### B. Build the message and transport
+
+| File | Change | Review focus |
+| --- | --- | --- |
+| [`.env.example`](../../.env.example), [`apps/backend/src/config/smtp.config.ts`](../../apps/backend/src/config/smtp.config.ts) | Modified example, created schema | Show Mailpit defaults and parse host, port, secure mode and sender. The string `false` becomes boolean `false`. |
+| [`apps/backend/src/modules/notifications/templates/email-template.types.ts`](../../apps/backend/src/modules/notifications/templates/email-template.types.ts) | Created | Every template returns subject and text, with optional HTML. |
+| [`apps/backend/src/modules/notifications/templates/email-verification/email-verification.types.ts`](../../apps/backend/src/modules/notifications/templates/email-verification/email-verification.types.ts) | Created | Both languages accept the same link and hour count. A separate type file keeps renderers independent of the language selector. |
+| [`apps/backend/src/modules/notifications/templates/email-verification/pl.ts`](../../apps/backend/src/modules/notifications/templates/email-verification/pl.ts), [`apps/backend/src/modules/notifications/templates/email-verification/en.ts`](../../apps/backend/src/modules/notifications/templates/email-verification/en.ts) | Created | Render localized verification messages. Compare Polish `Intl.PluralRules` with the English singular and plural. |
+| [`apps/backend/src/modules/notifications/templates/email-verification/email-verification.template.ts`](../../apps/backend/src/modules/notifications/templates/email-verification/email-verification.template.ts) | Created | `render()` selects the locale. TypeScript checks that every supported language has a renderer. |
+| [`apps/backend/src/modules/notifications/errors/email-delivery.error.ts`](../../apps/backend/src/modules/notifications/errors/email-delivery.error.ts), [`apps/backend/src/modules/notifications/services/email.service.ts`](../../apps/backend/src/modules/notifications/services/email.service.ts) | Created | `EmailService.create()` reuses one Nodemailer transport. `send()` checks recipient acceptance and discards potentially sensitive transport details. |
+| [`apps/backend/src/modules/notifications/listeners/email-verification-requested.listener.ts`](../../apps/backend/src/modules/notifications/listeners/email-verification-requested.listener.ts) | Created | Builds the fragment link, selects a template and maps `EmailDeliveryError` to the verification-specific `503` response. |
+| `apps/backend/src/modules/notifications/verification.ts` | Deleted | The listener, templates and transport replace the combined mailer. |
+
+### C. Connect the features
+
+| File | Change | Review focus |
+| --- | --- | --- |
+| [`apps/backend/src/modules/auth/services/auth.service.ts`](../../apps/backend/src/modules/auth/services/auth.service.ts) | Modified | `register()` and `resend()` await the event after persistence. Auth owns token generation, digest and lifetime; it has no notification imports. |
+| [`apps/backend/src/app.ts`](../../apps/backend/src/app.ts) | Modified | `createApp()` binds the listener to the injected email service and frontend origin, then gives the publisher to auth. |
+| [`apps/backend/src/server.ts`](../../apps/backend/src/server.ts) | Modified | Parses SMTP configuration and supplies the real `EmailService` to the app. |
+| [`docs/backend-architecture.md`](../backend-architecture.md#notifications-and-application-events), [`docs/development.md`](../development.md#local-email-with-mailpit), [`docs/progress.md`](../progress.md) | Modified | Document module ownership, local SMTP configuration and the milestone extension. |
+
+**Trace a resend:** `POST /api/v1/auth/resend-verification` passes the origin,
+live-session and shared mail-rate checks in `auth.routes.ts`.
+`resendVerification()` in `auth.controller.ts` passes the authenticated ID
+to `auth.resend()`. `users.replaceEmailVerification()` conditionally replaces
+the digest and expiry in MongoDB. If there is no eligible account, the
+controller returns `204` without sending. Otherwise `emit()` awaits
+`handleEmailVerificationRequested()`, which renders the link and calls
+`emailService.send()`. SMTP acceptance leads to `204`. Rejection reaches
+`errorHandler` as `503 MAIL_UNAVAILABLE`. The previous link stays invalid;
+another resend can issue a fresh one.
+
+### D. Verify delivery and recovery
+
+| File | Change | Review focus |
+| --- | --- | --- |
+| [`apps/backend/tests/async-event-bus.test.ts`](../../apps/backend/tests/async-event-bus.test.ts) | Created | Exercises delayed completion, isolated registrations, synchronous throws and rejected promises. |
+| [`apps/backend/tests/email-verification.template.test.ts`](../../apps/backend/tests/email-verification.template.test.ts) | Created | Checks both languages, plural forms and dynamic links. |
+| [`apps/backend/tests/email.service.test.ts`](../../apps/backend/tests/email.service.test.ts) | Created | Checks SMTP settings, transport reuse, HTML support, rejected recipients and safe error messages. |
+| [`apps/backend/tests/email-verification-requested.listener.test.ts`](../../apps/backend/tests/email-verification-requested.listener.test.ts) | Created | Checks recipient, language, fragment-only token placement and selective error mapping. |
+| [`apps/backend/tests/auth.integration.test.ts`](../../apps/backend/tests/auth.integration.test.ts) | Modified | Uses the rendered message to verify the credential. Two app instances share a database and signing key but simulate different delivery outcomes to exercise `503`, replacement and recovery. |
+
+**Verification:** `pnpm run check` passed formatting, lint, type checks,
+15 fast tests and builds. `pnpm run test:integration` could not start a
+Testcontainers runtime: 8 API tests were skipped and the rollback test failed
+at container startup. The same Docker dependency blocked the Mailpit browser
+suite. A separate `node --conditions=development --input-type=module` check
+used Supertest, in-memory models and real Nodemailer against a temporary
+loopback SMTP server. It passed registration (`201`/`503`), login, resend
+(`204`/`503`), link replacement, verification and the verified-account no-op.
+
 ## 1. Read the contract before the implementation
 
 | File | Change | What it contributes |
@@ -253,17 +316,16 @@ eventually. The service must still reject an expired session immediately.
 
 | File | Change | What it contributes |
 | --- | --- | --- |
-| [`apps/backend/src/modules/notifications/verification.ts`](../../apps/backend/src/modules/notifications/verification.ts) | Created | `verificationMailer(origin, port)` returns a `SendVerification` function. It delivers Polish or English text via SMTP and puts the token after `#`, outside the initial HTTP request URL. |
-| [`apps/backend/src/modules/auth/service.ts`](../../apps/backend/src/modules/auth/services/auth.service.ts) | Created, later renamed | `AuthService.create()` accepts a users service, session model, key and mail function. Its methods coordinate hashing, account checks, session writes and delivery without receiving Express requests. `initializeAdmin()` shares account creation with a different, fixed role. |
+| `apps/backend/src/modules/notifications/verification.ts` | Created, later deleted | See the [email notifications follow-up](#email-notifications-follow-up) for the listener, templates and transport that replaced this mailer. |
+| [`apps/backend/src/modules/auth/service.ts`](../../apps/backend/src/modules/auth/services/auth.service.ts) | Created, later renamed | `AuthService.create()` accepts a users service, session model, key and event publisher. Its methods coordinate hashing, account checks, session writes and verification requests. `initializeAdmin()` shares account creation with a different, fixed role. |
 | [`apps/backend/src/modules/auth/routes.ts`](../../apps/backend/src/modules/auth/auth.routes.ts) | Created, later split | `authRouter()` checks the origin and applies rate limits. `authorize()` enforces bearer, role and optional live-session checks before dispatch to the auth controller. |
 | [`apps/backend/src/app.ts`](../../apps/backend/src/app.ts) | Modified | `createApp(options?)` mounts a 16 KB JSON parser and the router under `/api/v1` when dependencies are supplied. Unknown routes now throw `ApiError`; `errorHandler` runs last. Health tests can still call `createApp()` alone. |
 | [`apps/backend/src/server.ts`](../../apps/backend/src/server.ts) | Modified | The startup code validates API settings, connects, initializes models and passes the signing key, origin and mailer into `createApp`. A missing local key generates a fresh one; production requires `JWT_SECRET`. |
 | [`apps/backend/scripts/init-admin.ts`](../../apps/backend/scripts/init-admin.ts) | Created | Reads `ADMIN_*` values, reuses `registerRequestSchema.safeParse()` and calls `initializeAdmin()` with the users service. Closes the connection in `finally`. It creates a verified administrator and rejects an existing email instead of promoting a patient. |
 
-**Why inject the mailer?** The service calls the same `sendVerification`
-function in every environment. The API integration test supplies a function
-that records tokens in a map. The browser test starts `server.ts`, so the
-same service sends a real message to Mailpit.
+**Why inject the email service?** The API integration test captures the
+rendered verification link in memory. The browser test starts `server.ts`,
+so the same listener sends a real message through Nodemailer to Mailpit.
 
 ## 4. Set up browser state before reading the screens
 
@@ -320,7 +382,7 @@ announces login or logout, without broadcasting the access token.
 1. **Browser input.** `RegisterForm` in `Forms.tsx` runs `handleSubmit` with the Zod resolver. `publicApi.post('/auth/register', ...)` includes the selected language. The Axios base URL and Vite proxy produce `POST /api/v1/auth/register`.
 2. **HTTP boundary.** `createApp()` in `app.ts` parses JSON. `authRouter()` in `auth.routes.ts` sets `Cache-Control: no-store`, checks `Origin` and applies `mailLimit`. Then `controller.register()` in `auth.controller.ts` runs `registerRequestSchema.parse(req.body)` and passes the parsed DTO to `auth.register()`.
 3. **Account write.** `register()` in `auth.service.ts` calls `prepareAccount()` to hash the password, then generates a token. `prepareVerification()` supplies its digest and 24-hour expiry. `users.createUser()` receives the fixed `patient` role and writes the document with `User.create()`; a duplicate email becomes `409 EMAIL_IN_USE`.
-4. **Delivery and rendering.** `deliver()` calls the injected `verificationMailer()` sender. On success the controller returns `201` with `data.emailVerified: false`. `RegisterForm` sets `recipient` and renders the inbox instructions. If SMTP fails after the write, the account exists; `503 MAIL_UNAVAILABLE` directs the patient to sign in and request another link.
+4. **Delivery and rendering.** `register()` awaits `EmailVerificationRequested`. The listener renders the localized link and waits for `emailService.send()`. On success the controller returns `201` with `data.emailVerified: false`. `RegisterForm` sets `recipient` and renders the inbox instructions. If SMTP fails after the write, the account exists; `503 MAIL_UNAVAILABLE` directs the patient to sign in and request another link.
 5. **Explicit confirmation.** The link opens `/verify-email#<token>`. `VerifyEmail` reads `useLocation().hash`. Only the button sends `POST /api/v1/auth/verify-email`, so fetching the page alone does not consume the link.
 6. **Single-use update.** `verifyEmail()` sends the digest to `users.markEmailVerified()`. One `User.updateOne()` checks the digest, deadline, active status and unverified flag, sets `emailVerified` and removes both verification fields. The first matching request returns `204`; reuse returns `422 INVALID_LINK`. The component refreshes a signed-in profile and replaces the URL to remove the token.
 

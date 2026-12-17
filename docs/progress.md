@@ -26,6 +26,8 @@ criteria pass. Update the next task in the same change.
   Uses [shared DTOs](walkthroughs/003-authentication-and-roles.md#shared-dto-follow-up)
   and a [users module](walkthroughs/003-authentication-and-roles.md#users-module-follow-up)
   for account persistence, profiles and preferences.
+  [Awaited verification events](walkthroughs/003-authentication-and-roles.md#email-notifications-follow-up)
+  connect registration and resend to localized email delivery.
 - [ ] 1.4 Add fictional clinic data and the bilingual catalogue.
 
 ## 2. Appointment booking
