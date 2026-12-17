@@ -37,6 +37,13 @@ and to inspect booking confirmations in Polish and English.
 for its unique subject through the Mailpit API. The root `.env` sets the
 published SMTP and inbox ports via `SMTP_PORT` and `MAILPIT_WEB_PORT`.
 
+The API reads [SMTP settings](../apps/backend/src/config/smtp.config.ts) at
+startup. The defaults match local Mailpit: `SMTP_HOST=127.0.0.1`,
+`SMTP_PORT=1025`, `SMTP_SECURE=false` and
+`SMTP_FROM="DentCore <dentcore@example.test>"`. `SMTP_SECURE=true` starts
+TLS immediately on connection. The infrastructure check targets local
+Mailpit independently of the API's sender configuration.
+
 For the [booking milestone](development-roadmap.md#2-appointment-booking),
 check that the confirmation matches the saved visit and that a rejected
 booking sends no email. Use fictional recipients. A production email provider

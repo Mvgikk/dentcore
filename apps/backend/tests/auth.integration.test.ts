@@ -2,15 +2,17 @@ import { randomBytes } from 'node:crypto';
 import { connectDatabase, initAuthModels, type AuthModels } from '@dentcore/database';
 import { MongoDBContainer, type StartedMongoDBContainer } from '@testcontainers/mongodb';
 import request from 'supertest';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { TimeConstants } from '../src/common/constants/time.constants.ts';
 import AuthService from '../src/modules/auth/services/auth.service.ts';
 import TokenService from '../src/modules/auth/services/tokens.service.ts';
+import { EmailDeliveryError } from '../src/modules/notifications/errors/email-delivery.error.ts';
 import UsersService from '../src/modules/users/services/users.service.ts';
 
 const origin = 'http://localhost:5173';
-const messages = new Map<string, string>();
+const key = randomBytes(32);
+const messages = new Map<string, string[]>();
 let container: StartedMongoDBContainer;
 let db: Awaited<ReturnType<typeof connectDatabase>>;
 let models: AuthModels;
@@ -22,15 +24,25 @@ beforeAll(async () => {
     `${container.getConnectionString()}/auth_test?replicaSet=rs0&directConnection=true`,
   );
   models = await initAuthModels(db);
+}, 180_000);
+
+beforeEach(() => {
+  messages.clear();
   app = createApp({
     models,
     origin,
-    key: randomBytes(32),
-    async sendVerification({ email }, token) {
-      messages.set(email, token);
+    key,
+    emailService: {
+      async send(message) {
+        const link = message.text.trim().split('\n').at(-1)!;
+        const token = new URL(link).hash.slice(1);
+        const inbox = messages.get(message.to) ?? [];
+        inbox.push(token);
+        messages.set(message.to, inbox);
+      },
     },
   });
-}, 180_000);
+});
 
 afterAll(async () => {
   await db?.destroy();
@@ -102,7 +114,9 @@ it('allows unverified login and consumes exactly one verification, even concurre
   await post('register')
     .send({ ...input, email: input.email.toUpperCase() })
     .expect(409);
-  const token = messages.get(input.email)!;
+  const inbox = messages.get(input.email)!;
+  expect(inbox.length).toBe(1);
+  const token = inbox[0]!;
   const stored = await models.User.findOne({ email: input.email }).select(
     '+verificationHash +verificationExpiresAt +passwordHash',
   );
@@ -132,6 +146,53 @@ it('allows unverified login and consumes exactly one verification, even concurre
   ]);
   expect(results.map((result) => result.status).sort()).toEqual([204, 422]);
   expect((await profile()).body.data.emailVerified).toBe(true);
+  await post('resend-verification').set('Authorization', bearer).expect(204);
+  expect(inbox.length).toBe(1);
+});
+
+it('keeps the account and invalidates replaced links even when delivery fails', async () => {
+  let attempts = 0;
+  const unavailable = createApp({
+    models,
+    origin,
+    key,
+    emailService: {
+      async send() {
+        attempts++;
+        throw new EmailDeliveryError();
+      },
+    },
+  });
+  const input = patient('delivery-failure');
+  const registration = await request(unavailable)
+    .post('/api/v1/auth/register')
+    .set('Origin', origin)
+    .send(input)
+    .expect(503)
+    .expect('Content-Type', /problem\+json/);
+  expect(registration.body.code).toBe('MAIL_UNAVAILABLE');
+  expect(attempts).toBe(1);
+  expect(messages.size).toBe(0);
+
+  // Both app instances share the database and signing key, but not their listeners.
+  const { bearer } = await login(input);
+  const resend = (target: typeof app) =>
+    request(target)
+      .post('/api/v1/auth/resend-verification')
+      .set('Origin', origin)
+      .set('Authorization', bearer);
+  await resend(app).expect(204);
+  const inbox = messages.get(input.email)!;
+  expect(inbox.length).toBe(1);
+  const failedResend = await resend(unavailable).expect(503);
+  expect(failedResend.body.code).toBe('MAIL_UNAVAILABLE');
+  expect(attempts).toBe(2);
+  expect(inbox.length).toBe(1);
+  await post('verify-email').send({ token: inbox[0] }).expect(422);
+
+  await resend(app).expect(204);
+  expect(inbox.length).toBe(2);
+  await post('verify-email').send({ token: inbox[1] }).expect(204);
 });
 
 it('protects profile routes and removes the former auth endpoints', async () => {
@@ -182,15 +243,15 @@ it('keeps credentials out of user lookups and restricts profile changes to activ
 it('replaces expired links, and rejects inactive users on login and refresh', async () => {
   const input = patient('expired');
   await post('register').send(input).expect(201);
-  const token = messages.get(input.email);
+  const inbox = messages.get(input.email)!;
+  const token = inbox[0];
   const { cookie, bearer } = await login(input);
   await models.User.updateOne({ email: input.email }, { verificationExpiresAt: new Date(0) });
   await post('verify-email').send({ token }).expect(422);
   await post('resend-verification').set('Authorization', bearer).expect(204);
-  expect(messages.get(input.email)).not.toBe(token);
-  await post('verify-email')
-    .send({ token: messages.get(input.email) })
-    .expect(204);
+  expect(inbox.length).toBe(2);
+  expect(inbox[1] !== token).toBe(true);
+  await post('verify-email').send({ token: inbox[1] }).expect(204);
   await models.User.updateOne({ email: input.email }, { status: 'inactive' });
   await post('refresh').set('Cookie', cookie).expect(401);
   await post('login').send({ email: input.email, password: input.password }).expect(401);
