@@ -1,9 +1,10 @@
 import { rateLimit } from 'express-rate-limit';
+import { HttpConstants } from '../constants/http.constants.ts';
 import { ApiError } from '../errors/api.error.ts';
 
 export function throttle(limit: number) {
   return rateLimit({
-    windowMs: 15 * 60 * 1000,
+    windowMs: HttpConstants.RATE_LIMIT_WINDOW_MS,
     limit,
     standardHeaders: 'draft-8',
     legacyHeaders: false,

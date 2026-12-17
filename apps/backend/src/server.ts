@@ -3,6 +3,7 @@ import { databaseEnv, port } from '@dentcore/config';
 import { connectDatabase, initAuthModels } from '@dentcore/database';
 import { z } from 'zod';
 import { createApp } from './app.ts';
+import { HttpConstants } from './common/constants/http.constants.ts';
 import { verificationMailer } from './modules/notifications/verification.ts';
 
 const env = databaseEnv
@@ -32,7 +33,7 @@ const server = app.listen(env.PORT, (error) => {
     void database.destroy();
     return;
   }
-  console.info(`DentCore API listening at http://localhost:${env.PORT}/api/v1`);
+  console.info(`DentCore API listening at http://localhost:${env.PORT}${HttpConstants.API_PREFIX}`);
 });
 
 function shutdown() {
