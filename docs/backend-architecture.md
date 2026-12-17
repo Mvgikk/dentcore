@@ -41,6 +41,21 @@ For example, [auth.routes.ts](../apps/backend/src/modules/auth/auth.routes.ts)
 creates one auth service and passes it to both the authorization middleware
 and [auth.controller.ts](../apps/backend/src/modules/auth/auth.controller.ts).
 
+## Middleware and errors
+
+Name middleware files `*.middleware.ts`. Under `apps/backend/src`, put
+reusable HTTP behavior in `common/middleware/` and feature-specific checks in
+`modules/<feature>/middleware/`. For example, `throttle()` can limit any
+endpoint, while `authorize()` needs the auth service to verify tokens and
+check live sessions. The router chooses where each policy applies and
+which routes share a rate limit.
+
+Throw [ApiError](../apps/backend/src/common/errors/api.error.ts) for expected
+failures with a public message and stable code. After the routers, `createApp()`
+registers `notFound` and then the [global error handler](../apps/backend/src/common/middleware/error-handler.middleware.ts).
+The handler converts API errors, Zod failures and JSON parser errors to
+[Problem Details](api.md#api-03--errors) and hides unexpected error details.
+
 ## Shared HTTP contracts
 
 A data transfer object (DTO) describes the data crossing the API boundary.

@@ -60,7 +60,7 @@ React forms and Axios  →  @dentcore/contracts  ←  Auth controller and servic
 | [`apps/backend/src/modules/auth/auth.routes.ts`](../../apps/backend/src/modules/auth/auth.routes.ts) | Renamed from `apps/backend/src/modules/auth/routes.ts`, modified | `authRouter()` wires the service into middleware and the controller. Each route lists the checks that run before its handler. |
 | [`apps/backend/scripts/init-admin.ts`](../../apps/backend/scripts/init-admin.ts) | Modified | Reuses the shared registration schema for account details. The script still controls role assignment. |
 | [`apps/backend/src/app.ts`](../../apps/backend/src/app.ts) | Modified | Mounts the renamed router and types the health response with the same success envelope as auth. |
-| [`apps/backend/src/errors.ts`](../../apps/backend/src/errors.ts) | Modified | Explicitly maps each error to `ProblemDetailsDto`, outside the success envelope. |
+| `apps/backend/src/errors.ts` | Modified, later split | The [global error handler](../../apps/backend/src/common/middleware/error-handler.middleware.ts) maps each error to `ProblemDetailsDto`, outside the success envelope. |
 
 ### C. Trace the contract back into React
 
@@ -101,6 +101,37 @@ eight workspaces. After splitting the DTOs and extracting the controller,
 `pnpm run test:integration` passed all 6 tests. `PLAYWRIGHT_CHANNEL=chrome pnpm run test:browser`
 passed the updated browser case (1/1) with Mailpit.
 
+## Middleware and error handling follow-up
+
+Read the middleware definitions first, then the registration order in the router and app.
+
+| File | Change | Review focus |
+| --- | --- | --- |
+| `apps/backend/src/errors.ts` | Deleted | Its two responsibilities now live in separate files. |
+| [`apps/backend/src/common/errors/api.error.ts`](../../apps/backend/src/common/errors/api.error.ts) | Created | Defines `ApiError` with a status, public message and stable code, independent of Express. |
+| [`apps/backend/src/modules/auth/auth.service.ts`](../../apps/backend/src/modules/auth/auth.service.ts), [`apps/backend/src/modules/auth/tokens.ts`](../../apps/backend/src/modules/auth/tokens.ts), [`apps/backend/scripts/init-admin.ts`](../../apps/backend/scripts/init-admin.ts) | Modified | Import the same error class so the service, token helpers and administrator script agree on expected failures. |
+| [`apps/backend/src/common/middleware/error-handler.middleware.ts`](../../apps/backend/src/common/middleware/error-handler.middleware.ts) | Created | `problem()` translates Zod and JSON parser failures. `errorHandler` sends Problem Details or delegates if headers were already sent. |
+| [`apps/backend/src/common/middleware/not-found.middleware.ts`](../../apps/backend/src/common/middleware/not-found.middleware.ts) | Created | Throws `ROUTE_NOT_FOUND` after all routes have been tried. |
+| [`apps/backend/src/common/middleware/no-store.middleware.ts`](../../apps/backend/src/common/middleware/no-store.middleware.ts) | Created | Sets `Cache-Control: no-store` before the router's other checks. |
+| [`apps/backend/src/common/middleware/require-origin.middleware.ts`](../../apps/backend/src/common/middleware/require-origin.middleware.ts) | Created | Compares the origin on non-GET requests with the configured frontend origin. |
+| [`apps/backend/src/common/middleware/rate-limit.middleware.ts`](../../apps/backend/src/common/middleware/rate-limit.middleware.ts) | Created | `throttle(limit)` creates a per-IP limiter that forwards `RATE_LIMITED` to the global handler. |
+| [`apps/backend/src/modules/auth/middleware/authorize.middleware.ts`](../../apps/backend/src/modules/auth/middleware/authorize.middleware.ts) | Created | `authorize()` depends on the auth service for JWT and live-session checks, so it belongs to the feature. |
+| [`apps/backend/src/modules/auth/auth.routes.ts`](../../apps/backend/src/modules/auth/auth.routes.ts) | Modified | Applies the policies in order. Registration and resend reuse one `mailLimit` instance and therefore one quota. |
+| [`apps/backend/src/app.ts`](../../apps/backend/src/app.ts) | Modified | Registers `notFound` after the routers and `errorHandler` last. |
+| [`apps/backend/tests/auth.integration.test.ts`](../../apps/backend/tests/auth.integration.test.ts) | Modified | Checks the `413` parser error and the `403` missing-origin response, including its cache policy. |
+| [`docs/backend-architecture.md`](../backend-architecture.md#middleware-and-errors), [`AGENTS.md`](../../AGENTS.md) | Modified | Record the placement and naming rules for new middleware. |
+
+**Follow a rejected request:** `POST /api/v1/auth/refresh` without `Origin`
+passes through `express.json()` in `app.ts` and `noStore` in `auth.routes.ts`.
+`requireOrigin()` throws `ApiError`. Express skips `controller.refresh()` and
+the database operation, then `errorHandler` sends `403 INVALID_ORIGIN` as
+`application/problem+json` with `Cache-Control: no-store`.
+
+**Verification:** `pnpm run check` passed formatting, lint, type checks, 4 fast
+tests and builds. `pnpm run test:integration` passed all 6 tests. A separate
+Supertest check confirmed that exhausting the registration quota blocks resend
+with `429 RATE_LIMITED` while login still reaches input validation.
+
 ## 1. Read the contract before the implementation
 
 | File | Change | What it contributes |
@@ -118,7 +149,7 @@ passed the updated browser case (1/1) with Mailpit.
 | --- | --- | --- |
 | [`packages/database/src/auth.ts`](../../packages/database/src/auth.ts) | Created | Defines Mongoose `User` and `Session` schemas. `initAuthModels(connection)` binds them to the caller's connection and awaits index creation before traffic arrives. |
 | [`packages/database/src/index.ts`](../../packages/database/src/index.ts) | Modified | Re-exports `initAuthModels` and `AuthModels` beside `connectDatabase()`. The API can use the package's public interface with either a development or test connection. |
-| [`apps/backend/src/errors.ts`](../../apps/backend/src/errors.ts) | Created | `ApiError` carries an HTTP status and stable code. `problem()` maps validation and body-parser failures; `errorHandler` emits Problem Details instead of leaking raw exceptions. |
+| `apps/backend/src/errors.ts` | Created, later split | See the [middleware and error handling follow-up](#middleware-and-error-handling-follow-up) for the current error class and handler. |
 | `apps/backend/src/modules/auth/schemas.ts` | Created, later split | Now in the shared request DTOs. [Registration](../../packages/contracts/src/auth/dto/register-request.dto.ts) rejects an injected `role`, normalizes email, defaults language to `pl` and leaves passwords untrimmed. |
 | [`apps/backend/src/modules/auth/passwords.ts`](../../apps/backend/src/modules/auth/passwords.ts) | Created | `hashPassword()` uses a fresh salt and asynchronous Node `scrypt`. `matchesPassword()` performs a derivation even for unknown addresses and compares equal-length keys with `timingSafeEqual`. |
 | [`apps/backend/src/modules/auth/tokens.ts`](../../apps/backend/src/modules/auth/tokens.ts) | Created | `newToken()` generates 32 random bytes; `digest()` hashes opaque tokens. `accessTokens(key)` issues and verifies 15-minute HS256 JWTs, including issuer, audience, user ID (`sub`), session ID (`sid`) and role. |

@@ -27,9 +27,12 @@ booking application.
 - Avoid unnecessary abstractions and overengineering.
 - Keep controllers thin.
 - Separate business logic from HTTP handling.
-- Use `<feature>.routes.ts` for routes and middleware, `<feature>.controller.ts`
+- Use `<feature>.routes.ts` for route and middleware registration, `<feature>.controller.ts`
   for request parsing and HTTP responses, and `<feature>.service.ts` for
   business logic.
+- Name middleware files `*.middleware.ts`. Put reusable middleware in
+  `apps/backend/src/common/middleware/` and feature-specific middleware in
+  `apps/backend/src/modules/<feature>/middleware/`.
 - Validate incoming request data.
 - Share HTTP contracts in `packages/contracts`. Infer request DTOs from
   Zod schemas and validate requests in the backend. Define response DTOs
@@ -38,7 +41,8 @@ booking application.
 - Put each DTO in its own `*.dto.ts` file under
   `packages/contracts/src/<feature>/dto/`. Keep a request's Zod schema and
   inferred type together. Use `common/dto/` for cross-feature envelopes.
-- Use centralized error handling.
+- Use `common/errors/api.error.ts` for expected API failures and
+  `common/middleware/error-handler.middleware.ts` for global error handling.
 - Use consistent naming conventions.
 - In the backend, prefer explicit property access over long destructuring lists.
   When mapping a response, keep the source object named and list public fields
