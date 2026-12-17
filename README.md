@@ -15,6 +15,7 @@ From the repository root, copy `.env.example` to `.env` on first setup, then run
 pnpm install --frozen-lockfile
 pnpm run infra:up
 pnpm run infra:check
+pnpm run catalogue:seed
 pnpm run dev
 ```
 
@@ -32,6 +33,21 @@ temporary. To run just one application:
 | `pnpm run dev:frontend` | Patient and administrator sign-in at [localhost:5173](http://localhost:5173). Vite proxies `/api` to the local backend on port 3000. |
 | `pnpm run dev:backend` | Express API with a [health endpoint](http://localhost:3000/api/v1/health). |
 | `pnpm run dev:scheduler` | Starts independently and waits for source changes in watch mode. No recurring jobs are registered yet. |
+
+## Browse the fictional clinic
+
+`pnpm run catalogue:seed` adds three dentists, four specializations and six
+treatments to the configured MongoDB database. Running it again inserts only
+missing sample records. It preserves edits and deactivations.
+
+- Open [Zabiegi / Treatments](http://localhost:5173/treatments), switch to
+  **EN** and choose **Fluoride treatment**. Its description stays in Polish
+  because the English translation is missing. Choose Julia Wolska or Lena Bielska.
+- Open [Dentyści / Dentists](http://localhost:5173/dentists), choose Marek
+  Kalinowski and select **Usunięcie zęba / Tooth extraction**.
+
+Both paths work as a guest. Reload the page or switch languages to check the
+selection. Choosing a pair does not reserve a time.
 
 ## Try the sign-in flow
 
@@ -82,8 +98,8 @@ the Compose services. Run individual steps for faster feedback:
 | `pnpm run lint` | Run ESLint. |
 | `pnpm run typecheck` | Check TypeScript without emitting files. |
 | `pnpm run test` | Run tests that need no infrastructure, including the Express API smoke tests. |
-| `pnpm run test:integration` | Verify authentication, session rotation, permissions, and rollback on disposable MongoDB replica sets. Requires Docker; Compose can be stopped. |
-| `pnpm run test:browser` | Exercise registration, Mailpit verification, sign-in, session restoration, and logout with Playwright. Requires a frontend build, Docker, and Mailpit. |
+| `pnpm run test:integration` | Verify catalogue seeding and filtering, schedules, authentication, sessions, permissions, and rollback on disposable MongoDB replica sets. Requires Docker; Compose can be stopped. |
+| `pnpm run test:browser` | Exercise both catalogue paths, language fallback, registration, Mailpit verification, sign-in, session restoration, and logout with Playwright. Requires a frontend build, Docker, and Mailpit. |
 | `pnpm run infra:check` | Verify the running development replica set and delivery to Mailpit. |
 | `pnpm run build` | Build applications and shared packages into their own `dist/` directories. |
 

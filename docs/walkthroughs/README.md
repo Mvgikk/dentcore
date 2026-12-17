@@ -1,6 +1,6 @@
 # DentCore implementation walkthroughs
 
-Start with the decisions below, then read the three guides in order. Each guide
+Start with the decisions below, then read the guides in order. Each guide
 introduces the files a feature depends on before tracing what happens at runtime.
 Paths are relative to the repository root. Links open the **current** file;
 the change labels describe what happened **at that milestone**.
@@ -11,6 +11,7 @@ the change labels describe what happened **at that milestone**.
 | [001 · Workspace and applications](001-workspace-and-applications.md) | How do three applications build and start independently? | 1.1 · `eaa555b` | 31 / 2 |
 | [002 · MongoDB, Mailpit and test isolation](002-local-infrastructure.md) | How does each process get a usable database, and how do tests avoid development data? | 1.2 · `a5505c7` | 9 / 14 |
 | [003 · Authentication and roles](003-authentication-and-roles.md) | What connects a React form, a shared DTO, a signed token and a MongoDB session? | 1.3 · `c1fdadf` plus [DTO follow-up](003-authentication-and-roles.md#shared-dto-follow-up) | 22 / 20 before the follow-up and guides |
+| [004 · Clinic catalogue](004-clinic-catalogue.md) | How can one list of assignments support two ways to choose a dentist and treatment? | 1.4 · based on `40999c1` | 17 / 23 including guides |
 
 No files were deleted in the original snapshots. The same file can appear in several
 guides. For example, `apps/backend/src/server.ts` first opens an HTTP port,
@@ -47,10 +48,11 @@ describe behavior scheduled for later milestones.
 | File | Change | What to look for |
 | --- | --- | --- |
 | [`docs/development.md`](../development.md) | Created | Explains the hybrid setup: run apps on the host, supporting services in Compose and database integration tests in disposable containers. |
-| [`docs/development-roadmap.md`](../development-roadmap.md) | Created | Defines dependencies and observable acceptance criteria. The guides follow completed tasks 1.1–1.3 within the first roadmap milestone. |
-| [`docs/progress.md`](../progress.md) | Created | Records which criteria have passed. At this review, 1.4 (fictional clinic data and the bilingual catalogue) is next. |
+| [`docs/development-roadmap.md`](../development-roadmap.md) | Created | Defines dependencies and observable acceptance criteria. The first four guides cover milestone 1. |
+| [`docs/progress.md`](../progress.md) | Created | Records which criteria have passed and identifies the next task. |
 
-**Implementation boundary:** the database currently defines `User` and `Session`.
+**Implementation boundary:** the database defines `User`, `Session`, `Dentist`,
+`Treatment` and `Specialization`.
 The domain package has a manifest, the scheduler connects without registering a
 job, and the administrator panel checks access. The appointment model, calendar,
 automatic completion and full session-management screens are later work.
