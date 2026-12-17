@@ -1,4 +1,5 @@
-import type { Language, UserRole } from '../auth.schemas.ts';
+import type { Language } from '../../common/language.schema.ts';
+import type { UserRole } from '../auth.schemas.ts';
 
 export interface UserProfileResponseDto {
   firstName: string;

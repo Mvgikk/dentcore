@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { emailSchema, languageSchema } from '../auth.schemas.ts';
+import { languageSchema } from '../../common/language.schema.ts';
+import { emailSchema } from '../auth.schemas.ts';
 
 const nameSchema = z
   .string()
