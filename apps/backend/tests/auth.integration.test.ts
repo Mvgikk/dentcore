@@ -5,7 +5,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { initializeAdmin } from '../src/modules/auth/auth.service.ts';
-import { digest } from '../src/modules/auth/tokens.ts';
+import TokenService from '../src/modules/auth/services/tokens.service.ts';
 
 const origin = 'http://localhost:5173';
 const messages = new Map<string, string>();
@@ -103,7 +103,7 @@ it('allows unverified login and consumes exactly one verification, even concurre
   const stored = await models.User.findOne({ email: input.email }).select(
     '+verificationHash +passwordHash',
   );
-  expect(stored?.verificationHash).toBe(digest(token));
+  expect(stored?.verificationHash).toBe(TokenService.digest(token));
   expect(stored?.passwordHash).not.toContain(input.password);
   const failedLogin = await post('login')
     .send({ email: input.email, password: 'incorrect' })
@@ -150,7 +150,7 @@ it('rotates once, preserves expiry, and immediately blocks refresh and sensitive
   await post('register').send(input).expect(201);
   const { cookie, bearer } = await login(input, true);
   const original = await models.Session.findOne({
-    refreshHash: digest(cookie.split('=')[1]!),
+    refreshHash: TokenService.digest(cookie.split('=')[1]!),
   }).orFail();
   expect(original.expiresAt.getTime() - original.createdAt.getTime()).toBe(30 * 86_400_000);
   await post('logout')
@@ -194,7 +194,7 @@ it('gates administrator access by role and live session and never promotes exist
   const { bearer, cookie } = await login(admin);
   await access(bearer).expect(204);
   const session = await models.Session.findOne({
-    refreshHash: digest(cookie.split('=')[1]!),
+    refreshHash: TokenService.digest(cookie.split('=')[1]!),
   }).orFail();
   expect(session.expiresAt.getTime() - session.createdAt.getTime()).toBe(86_400_000);
   await models.Session.updateOne({ _id: session._id }, { expiresAt: new Date(0) });

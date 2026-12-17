@@ -11,12 +11,15 @@ import { ApiError } from '../../common/errors/api.error.ts';
 import { UnauthorizedError } from '../../common/errors/unauthorized.error.ts';
 import type { SendVerification, VerificationRecipient } from '../notifications/verification.ts';
 import PasswordService from './services/passwords.service.ts';
-import { accessTokens, digest, newToken, type Identity } from './tokens.ts';
+import TokenService, { type Identity } from './services/tokens.service.ts';
 
 const day = 24 * 60 * 60 * 1000;
 
 function verificationFields(token: string) {
-  return { verificationHash: digest(token), verificationExpiresAt: new Date(Date.now() + day) };
+  return {
+    verificationHash: TokenService.digest(token),
+    verificationExpiresAt: new Date(Date.now() + day),
+  };
 }
 
 async function createUser(
@@ -65,7 +68,6 @@ export interface SessionCredentials {
 
 export function createAuthService({ models, key, sendVerification }: AuthOptions) {
   const { User, Session } = models;
-  const tokens = accessTokens(key);
 
   async function deliver(recipient: VerificationRecipient, token: string) {
     try {
@@ -83,7 +85,7 @@ export function createAuthService({ models, key, sendVerification }: AuthOptions
 
   return {
     async register(input: RegisterRequestDto) {
-      const token = newToken();
+      const token = TokenService.generateOpaqueToken();
       await createUser(models, input, 'patient', token);
       await deliver({ email: input.email, language: input.language }, token);
     },
@@ -91,7 +93,7 @@ export function createAuthService({ models, key, sendVerification }: AuthOptions
     async verifyEmail(input: VerifyEmailRequestDto) {
       const result = await User.updateOne(
         {
-          verificationHash: digest(input.token),
+          verificationHash: TokenService.digest(input.token),
           verificationExpiresAt: { $gt: new Date() },
           emailVerified: false,
           status: 'active',
@@ -107,7 +109,7 @@ export function createAuthService({ models, key, sendVerification }: AuthOptions
     },
 
     async resend(userId: string) {
-      const token = newToken();
+      const token = TokenService.generateOpaqueToken();
       const user = await User.findOneAndUpdate(
         { _id: userId, status: 'active', emailVerified: false },
         { $set: verificationFields(token) },
@@ -121,44 +123,48 @@ export function createAuthService({ models, key, sendVerification }: AuthOptions
       if (!valid || !user || user.status !== 'active') {
         throw new ApiError(401, 'INVALID_CREDENTIALS', 'Incorrect email or password.');
       }
-      const refreshToken = newToken();
+      const refreshToken = TokenService.generateOpaqueToken();
       const now = new Date();
       const expiresAt = new Date(now.getTime() + (input.rememberMe ? 30 : 1) * day);
       const session = await Session.create({
         userId: user._id,
-        refreshHash: digest(refreshToken),
+        refreshHash: TokenService.digest(refreshToken),
         createdAt: now,
         lastRefreshedAt: now,
         expiresAt,
         rememberMe: input.rememberMe,
         device: device.slice(0, 256) || 'Unknown',
       });
-      const accessToken = await tokens.sign({ sub: user.id, sid: session.id, role: user.role });
+      const identity = { sub: user.id, sid: session.id, role: user.role };
+      const accessToken = await TokenService.signAccessToken(identity, key);
       return { accessToken, refreshToken, expiresAt };
     },
 
     async refresh(previous: string): Promise<SessionCredentials> {
-      const refreshToken = newToken();
+      const refreshToken = TokenService.generateOpaqueToken();
       const now = new Date();
       // Only one caller can replace this hash. Rotation never extends the original expiry.
       const session = await Session.findOneAndUpdate(
-        { refreshHash: digest(previous), revokedAt: null, expiresAt: { $gt: now } },
-        { $set: { refreshHash: digest(refreshToken), lastRefreshedAt: now } },
+        { refreshHash: TokenService.digest(previous), revokedAt: null, expiresAt: { $gt: now } },
+        { $set: { refreshHash: TokenService.digest(refreshToken), lastRefreshedAt: now } },
       );
       if (!session) throw new UnauthorizedError();
       const user = await activeUser(session.userId.toString());
-      const accessToken = await tokens.sign({ sub: user.id, sid: session.id, role: user.role });
+      const identity = { sub: user.id, sid: session.id, role: user.role };
+      const accessToken = await TokenService.signAccessToken(identity, key);
       return { accessToken, refreshToken, expiresAt: session.expiresAt };
     },
 
     async logout(token: string) {
       await Session.updateOne(
-        { refreshHash: digest(token), revokedAt: null },
+        { refreshHash: TokenService.digest(token), revokedAt: null },
         { $set: { revokedAt: new Date() } },
       );
     },
 
-    verifyAccess: tokens.verify,
+    verifyAccess(token: string) {
+      return TokenService.verifyAccessToken(token, key);
+    },
 
     async requireLiveSession({ sub, sid }: Identity) {
       const active = await Session.exists({

@@ -4,6 +4,7 @@ import { connectDatabase, initAuthModels } from '@dentcore/database';
 import { z } from 'zod';
 import { createApp } from './app.ts';
 import { HttpConstants } from './common/constants/http.constants.ts';
+import { TokenConstants } from './modules/auth/auth.constants.ts';
 import { verificationMailer } from './modules/notifications/verification.ts';
 
 const env = databaseEnv
@@ -11,18 +12,21 @@ const env = databaseEnv
     PORT: port.default(3000),
     SMTP_PORT: port.default(1025),
     FRONTEND_ORIGIN: z.url({ protocol: /^https?$/ }).default('http://localhost:5173'),
-    JWT_SECRET: z.string().min(32).optional(),
+    JWT_SECRET: z.string().min(TokenConstants.SIGNING_KEY_BYTES).optional(),
   })
   .parse(process.env);
 if (process.env.NODE_ENV === 'production' && !env.JWT_SECRET) {
   throw new Error('JWT_SECRET is required in production.');
 }
 const origin = new URL(env.FRONTEND_ORIGIN).origin;
+const signingKey = env.JWT_SECRET
+  ? Buffer.from(env.JWT_SECRET)
+  : randomBytes(TokenConstants.SIGNING_KEY_BYTES);
 const database = await connectDatabase(env.MONGODB_URI);
 const app = createApp({
   models: await initAuthModels(database),
   origin,
-  key: env.JWT_SECRET ? Buffer.from(env.JWT_SECRET) : randomBytes(32),
+  key: signingKey,
   sendVerification: verificationMailer(origin, env.SMTP_PORT),
 });
 

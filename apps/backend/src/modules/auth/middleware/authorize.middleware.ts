@@ -2,7 +2,7 @@ import type { RequestHandler } from 'express';
 import { ApiError } from '../../../common/errors/api.error.ts';
 import { UnauthorizedError } from '../../../common/errors/unauthorized.error.ts';
 import type { AuthService } from '../auth.service.ts';
-import type { Identity } from '../tokens.ts';
+import type { Identity } from '../services/tokens.service.ts';
 
 export function authorize(
   auth: AuthService,
