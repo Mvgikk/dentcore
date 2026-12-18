@@ -1,0 +1,27 @@
+meta {
+  name: Check administrator access
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/admin/access
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("A signed-in administrator has access", function () {
+    expect(res.getStatus()).to.equal(204);
+    expect(res.getBody() ?? "").to.equal("");
+  });
+}
+
+docs {
+  Sign in with an existing administrator account and a live session.
+  With a patient token the expected denial is 403 FORBIDDEN.
+}

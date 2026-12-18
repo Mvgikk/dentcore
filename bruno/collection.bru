@@ -1,0 +1,28 @@
+docs {
+  # DentCore
+
+  Select **Local** and send requests individually. Health and Catalogue are public.
+  The Local environment targets the Express API directly. Keep `frontendOrigin`
+  equal to the configured frontend origin, without a trailing slash.
+
+  ## Patient workflow
+
+  1. Set a unique fictional `email` and a local secret `password` (12–128 characters).
+     Choose `pl` or `en` for `language`. Send **Register patient** once.
+  2. Open Mailpit at http://127.0.0.1:8025. Copy only the 43 characters after
+     `#` in the latest verification link into the `verificationToken` secret.
+     Send **Verify email** once. The link expires after 24 hours.
+  3. Send **Sign in**. The access token is kept in the runtime variable `accessToken`.
+     Use **Get my profile** or **Update my language**. The latter saves `language`
+     on the account.
+  4. Leave Bruno's cookie storage and sending enabled. **Refresh session** rotates
+     the Secure, HttpOnly `__Host-dentcore` cookie and replaces the 15-minute
+     access token. **Sign out** revokes the cookie session and clears the runtime token.
+
+  You can sign in before verification to **Resend verification email**.
+  Replace `verificationToken` with the latest fragment before verifying.
+  A registration response of 503 MAIL_UNAVAILABLE means the account already exists.
+
+  For **Check administrator access**, sign in with an existing local administrator's
+  email and password. A patient receives 403. Registration only creates patients.
+}

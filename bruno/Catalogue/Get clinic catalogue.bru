@@ -1,0 +1,42 @@
+meta {
+  name: Get clinic catalogue
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/catalogue?language={{language}}
+  body: none
+  auth: none
+}
+
+params:query {
+  language: {{language}}
+}
+
+tests {
+  test("Catalogue lists compatible dentists and treatments", function () {
+    expect(res.getStatus()).to.equal(200);
+    const { dentists, treatments } = res.getBody().data;
+    expect(dentists).to.be.an("array");
+    expect(treatments).to.be.an("array");
+    const ids = treatments.map((item) => item.id);
+    for (const dentist of dentists) {
+      expect(dentist).to.include.all.keys("id", "firstName", "lastName", "biography", "qualifications");
+      expect(dentist.specializations).to.be.an("array");
+      expect(dentist.treatmentIds).to.be.an("array").that.is.not.empty;
+      expect(ids).to.include.members(dentist.treatmentIds);
+    }
+    for (const treatment of treatments) {
+      expect(treatment).to.include.all.keys("id", "name", "description");
+      expect(treatment.durationMinutes).to.be.a("number").above(0);
+      expect(treatment.priceGrosz).to.be.a("number").at.least(0);
+      expect(dentists.some((d) => d.treatmentIds.includes(treatment.id))).to.equal(true);
+    }
+  });
+}
+
+docs {
+  Use pl or en. Disable the language query parameter to use the Polish default.
+  Missing English fields fall back to Polish individually. Empty arrays are valid.
+}

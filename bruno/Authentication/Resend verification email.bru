@@ -1,0 +1,31 @@
+meta {
+  name: Resend verification email
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/auth/resend-verification
+  body: none
+  auth: bearer
+}
+
+headers {
+  Origin: {{frontendOrigin}}
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("The verification request was accepted", function () {
+    expect(res.getStatus()).to.equal(204);
+    expect(res.getBody() ?? "").to.equal("");
+  });
+}
+
+docs {
+  Requires a live session. For an unverified account this invalidates the
+  previous link. A verified account receives 204 without another email.
+}

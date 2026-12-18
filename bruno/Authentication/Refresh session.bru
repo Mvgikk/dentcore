@@ -1,0 +1,38 @@
+meta {
+  name: Refresh session
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/auth/refresh
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: {{frontendOrigin}}
+}
+
+script:post-response {
+  const token = res.getBody()?.data?.accessToken;
+  if (res.getStatus() === 200 && typeof token === "string" && token.length) {
+    bru.setVar("accessToken", token);
+  } else if (res.getStatus() === 401) {
+    bru.deleteVar("accessToken");
+  }
+}
+
+tests {
+  test("Refresh returns an access token and replaces the refresh cookie", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().data.accessToken).to.be.a("string").that.is.not.empty;
+    const cookies = [].concat(res.getHeader("set-cookie") || []);
+    expect(cookies.some((value) => /^__Host-dentcore=[^;]+;/.test(value))).to.equal(true);
+  });
+}
+
+docs {
+  Sign in first. Bruno supplies the __Host-dentcore cookie from its cookie jar.
+  A refresh rotates the cookie without extending the session expiry.
+}

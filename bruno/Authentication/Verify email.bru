@@ -1,0 +1,35 @@
+meta {
+  name: Verify email
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/auth/verify-email
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: {{frontendOrigin}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "token": "{{verificationToken}}"
+  }
+}
+
+script:pre-request {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(bru.getEnvVar("verificationToken") || "")) {
+    throw new Error("Set verificationToken to the 43 characters after # in the latest email link.");
+  }
+}
+
+tests {
+  test("The single-use link verifies the email", function () {
+    expect(res.getStatus()).to.equal(204);
+    expect(res.getBody() ?? "").to.equal("");
+  });
+}

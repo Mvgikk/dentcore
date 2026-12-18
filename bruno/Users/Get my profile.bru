@@ -1,0 +1,29 @@
+meta {
+  name: Get my profile
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/users/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("The current profile contains public account fields", function () {
+    expect(res.getStatus()).to.equal(200);
+    const user = res.getBody().data;
+    expect(user.firstName).to.be.a("string").that.is.not.empty;
+    expect(user.lastName).to.be.a("string").that.is.not.empty;
+    expect(user.email).to.be.a("string").that.includes("@");
+    expect(user.emailVerified).to.be.a("boolean");
+    expect(user.language).to.be.oneOf(["pl", "en"]);
+    expect(user.role).to.be.oneOf(["patient", "administrator"]);
+    expect(user).not.to.have.property("passwordHash");
+  });
+}

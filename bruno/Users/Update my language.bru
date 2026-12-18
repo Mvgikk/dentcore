@@ -1,0 +1,38 @@
+meta {
+  name: Update my language
+  type: http
+  seq: 2
+}
+
+patch {
+  url: {{baseUrl}}/users/me
+  body: json
+  auth: bearer
+}
+
+headers {
+  Origin: {{frontendOrigin}}
+  Content-Type: application/json
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "language": "{{language}}"
+  }
+}
+
+tests {
+  test("The language preference was saved", function () {
+    expect(res.getStatus()).to.equal(204);
+    expect(res.getBody() ?? "").to.equal("");
+  });
+}
+
+docs {
+  Requires a live session. Set language to pl or en, then use Get my profile
+  to read back the saved preference.
+}

@@ -1,0 +1,53 @@
+meta {
+  name: Sign in
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/auth/login
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: {{frontendOrigin}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "email": "{{email}}",
+    "password": "{{password}}",
+    "rememberMe": false
+  }
+}
+
+script:pre-request {
+  if (!bru.getEnvVar("password")) {
+    throw new Error("Set the password secret in the Local environment.");
+  }
+}
+
+script:post-response {
+  const token = res.getBody()?.data?.accessToken;
+  if (res.getStatus() === 200 && typeof token === "string" && token.length) {
+    bru.setVar("accessToken", token);
+  } else {
+    bru.deleteVar("accessToken");
+  }
+}
+
+tests {
+  test("Sign-in returns an access token and a refresh cookie", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().data.accessToken).to.be.a("string").that.is.not.empty;
+    const cookies = [].concat(res.getHeader("set-cookie") || []);
+    expect(cookies.some((value) => /^__Host-dentcore=[^;]+;/.test(value))).to.equal(true);
+  });
+}
+
+docs {
+  Sign in as a patient or administrator. Set rememberMe to true for a 30-day
+  session instead of 24 hours. Bruno stores the refresh cookie in its cookie jar.
+}

@@ -1,0 +1,35 @@
+meta {
+  name: Sign out
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/auth/logout
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: {{frontendOrigin}}
+}
+
+script:post-response {
+  if (res.getStatus() === 204) {
+    bru.deleteVar("accessToken");
+  }
+}
+
+tests {
+  test("Sign-out clears the session cookie", function () {
+    expect(res.getStatus()).to.equal(204);
+    expect(res.getBody() ?? "").to.equal("");
+    const cookies = [].concat(res.getHeader("set-cookie") || []);
+    expect(cookies.some((value) => value.startsWith("__Host-dentcore=;"))).to.equal(true);
+  });
+}
+
+docs {
+  Revokes the session identified by the refresh cookie. Without a cookie
+  the endpoint still returns 204 and sends a cookie deletion header.
+}

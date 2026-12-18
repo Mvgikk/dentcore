@@ -1,0 +1,45 @@
+meta {
+  name: Register patient
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/auth/register
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: {{frontendOrigin}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "firstName": "Anna",
+    "lastName": "Nowak",
+    "email": "{{email}}",
+    "password": "{{password}}",
+    "language": "{{language}}"
+  }
+}
+
+script:pre-request {
+  const password = bru.getEnvVar("password");
+  if (!password || password.length < 12 || password.length > 128) {
+    throw new Error("Set a 12–128 character password in the Local environment secrets.");
+  }
+}
+
+tests {
+  test("Patient is registered pending email verification", function () {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().data.emailVerified).to.equal(false);
+  });
+}
+
+docs {
+  Creates a patient and sends a verification link. Use a new fictional email for each account.
+  The response does not return a user ID, token or session cookie.
+}
